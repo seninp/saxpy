@@ -329,16 +329,25 @@ signature:
                           random_state=0, span_cache_mb=256)
 
 **Memory vs speed.** RRA compares the same grammar spans many times, so it caches each
-z-normalized span for the whole search. `span_cache_mb` caps that cache (default 256 MiB).
-When the cap is reached, the spans already stored are still reused and new ones are
-computed on every call, as without a cache. `0` disables the cache and `None` removes the cap.
-The setting never changes the results, only time and memory. On the README datasets the
-whole cache fits in the default budget: it makes the search 6.6–8.8× faster and adds up to
-about 100 MiB (see [Algorithm performance](#algorithm-performance)). A budget well below that
-gains little: on stdb_308 a 2 MiB budget took 17.4 s, against 18.2 s without a cache and 2.4 s with the default. The cap
-is a bound for long series. There most spans are compared only a few times, so caching gains
-little: on a 537k-point ECG an uncapped cache in the C++ implementation tripled peak memory
-for a 3.5% speedup.
+z-normalized span for the whole search. `span_cache_mb` caps that cache (default 256 MiB). The
+cap is a ceiling, not an allocation: the cache grows only to what the search needs, about
+2.5–3 KiB per series point (12.8 MiB for stdb_308 at n = 5,400, 104 MiB for dutch_power at
+n = 35,040). When the cap is reached, stored spans are still reused and new ones are computed
+on every call. `0` disables the cache and `None` removes the cap. The results are identical
+for every setting; only time and memory change (single runs; the "off" row is the
+master-era search time from the performance tables):
+
+| `span_cache_mb` | stdb_308 search | dutch_power search |
+|---|---:|---:|
+| 0 (off) | 18.2 s | 220 s |
+| 8 | 5.6 s | — |
+| 16 | 2.6 s | 183 s |
+| 64 | 2.6 s | 48.5 s |
+| 256 (default) | 2.6 s | 29.7 s |
+
+The speedup appears once the budget covers about half of the search's working set, so the
+default gives full speed up to roughly 85,000 points. For longer series, raise the cap if
+the memory is available, or keep it as a bound.
 
 ### 7.0 Time series classification with SAX-VSM
 

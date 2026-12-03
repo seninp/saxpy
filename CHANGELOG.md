@@ -21,9 +21,9 @@ All notable changes to saxpy are documented here. This project adheres to
 ### Added
 - **`find_discords_rra(..., span_cache_mb=256)`** — the memory budget, in MiB, for the RRA span
   cache. When it fills, further spans are computed on every call. `0` disables the cache and
-  `None` removes the cap. Results are identical for every setting. On very long series most
-  spans recur only a few times: on a 537k-point ECG an uncapped cache (measured in jmotif-R)
-  tripled peak memory for a 3.5% speedup, so the default caps it.
+  `None` removes the cap. Results are identical for every setting. The cache needs about
+  2.5–3 KiB per series point, so the default covers series up to roughly 85,000 points at full
+  speed and bounds memory beyond that. The README lists times for several budgets.
 
 ### Changed
 - README **Getting started** — venv-first PyPI install (PEP 668), quick start with expected
