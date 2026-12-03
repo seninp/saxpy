@@ -349,27 +349,52 @@ The window / PAA / alphabet sizes are the hidden parameters of SAX-VSM, and the 
 
 Algorithm performance
 ------------
-The tables below characterize the time and peak-memory behaviour of the saxpy algorithms as a function of series length. Each row is a **real, non-periodic signal** at that length (tiling/exact repetition makes the discord search pathological, so it is avoided), discretized with `win=100, paa=4, alphabet=4`, finding two discords. Measured on an AMD Ryzen 9 5950X (single core, Python 3.12) with a standalone profiling harness. Because each length is a different signal, read the columns as real-world cost at that scale, not a controlled same-signal scaling curve.
+These numbers describe saxpy as a **reference Python** implementation: useful for judging scale, not a substitute for the R/Java implementations when raw speed matters.
 
-**Wall-clock (seconds, best of repeated runs):**
+Each row is a **real, non-periodic signal** at that length (tiling or exact repetition makes discord search pathological, so it is avoided), discretized with `win=100, paa=4, alphabet=4`, finding two discords with `random_state=0`. Because each length is a different signal, read the rows as real-world cost at that scale, not as a controlled scaling curve. Measured on an AMD Ryzen 9 5950X (one core, Python 3.12, NumPy 2.5) with a standalone benchmark harness.
 
-| n | dataset | SAX via window | HOT-SAX | brute-force | RePair | RRA |
-|------:|------------|---------------:|--------:|------------:|-------:|------:|
-| 2,299 | ecg0606    | 0.16 | 0.82 | 0.82 | 0.005 | 2.08 |
-| 5,400 | stdb_308   | 0.38 | 9.36 | 4.28 | 0.009 | 18.94 |
-| 21,600 | mitdbx_108 | 1.52 | 19.31 | 76.53 | 0.030 | 77.22 |
-| 35,039 | dutch_power | 2.49 | 71.50 | 232.44 | 0.066 | 195.97 |
+#### Count distance calls, not seconds
+A discord search is a nearest-neighbour search, and its work is the number of subsequence-to-subsequence distances it computes. That count is fixed by the algorithm and the data: it is deterministic for a fixed `random_state`, the same on any CPU, and close to what the R/C++ and Java implementations compute on the same data. Wall-clock is not, because in Python the cost of *one* distance depends far more on how it is computed than on the algorithm:
 
-**Peak memory (MiB above baseline, via `tracemalloc`):**
+| how one distance is computed | search time per distance |
+|---|---:|
+| brute force: a whole row of distances in one vectorized NumPy call | ~0.1 µs |
+| HOT-SAX: one Python-level call per distance | ~3 µs |
+| RRA: variable-length spans, z-normalized and PAA-reduced on every call | ~45--50 µs |
 
-| n | dataset | SAX via window | HOT-SAX | brute-force | RePair | RRA |
-|------:|------------|---------------:|--------:|------------:|-------:|------:|
-| 2,299 | ecg0606    | 0.1 | 3.7 | 3.9 | 0.2 | 1.2 |
-| 5,400 | stdb_308   | 0.1 | 8.9 | 9.3 | 0.5 | 2.5 |
-| 21,600 | mitdbx_108 | 0.3 | 35.9 | 37.8 | 1.3 | 9.6 |
-| 35,039 | dutch_power | 0.6 | 58.4 | 61.8 | 2.6 | 16.4 |
+That 30--500× spread per distance is larger than the differences between the algorithms at these sizes, so wall-clock ends up ranking implementation styles, not algorithms. At n = 21,600, for example, RRA takes about as long as brute force (77 s vs 73 s of search) while computing 0.17% of its distances. Compare algorithms by distance calls; use wall-clock to estimate how long a job takes *in saxpy*.
 
-A few things this makes concrete: `sax_via_window` and RePair are effectively linear and cheap in *algorithm* terms (RePair runs over the SAX word string, not the raw series). The tables below characterize saxpy as a **reference Python** implementation -- useful for scale, not as a substitute for R/Java when raw speed matters. Brute-force and HOT-SAX are O(n²) distance searches; RRA is grammar-driven and the heaviest step at large *n* in Python.
+**Distance calls** (share of brute force in parentheses):
+
+| n | dataset | brute-force | HOT-SAX | RRA |
+|------:|------------|------------:|--------:|----:|
+| 2,299 | ecg0606 | 9,242,200 | 50,328 (0.54%) | 49,433 (0.53%) |
+| 5,400 | stdb_308 | 55,146,303 | 926,574 (1.7%) | 479,346 (0.87%) |
+| 21,600 | mitdbx_108 | 920,307,303 | 1,206,856 (0.13%) | 1,537,056 (0.17%) |
+| 35,040 | dutch_power | 2,434,793,703 | 6,758,119 (0.28%) | 4,411,911 (0.18%) |
+
+Brute force is O(n²) by construction. HOT-SAX and RRA are O(n²) only in the worst case; on these signals they compute 0.1--1.7% of brute force's distances.
+
+**Wall-clock, seconds, best of 3.** For the three discord searches this is the search alone, the time spent inside the nearest-neighbour search. The setup before it (z-normalizing every window, building the SAX index or the RePair grammar) is listed separately as *prep*. SAX via window and RePair are the standalone building blocks; RePair runs over the SAX word string, not the raw series.
+
+| n | dataset | SAX via window | RePair | brute-force search | HOT-SAX search | RRA search |
+|------:|------------|------:|------:|------:|------:|------:|
+| 2,299 | ecg0606 | 0.08 | 0.006 | 0.70 | 0.16 | 2.19 |
+| 5,400 | stdb_308 | 0.20 | 0.016 | 4.04 | 2.70 | 21.25 |
+| 21,600 | mitdbx_108 | 0.79 | 0.100 | 73.15 | 4.31 | 77.22 |
+| 35,040 | dutch_power | 1.30 | 0.182 | 244.25 | 20.22 | 220.56 |
+| | *prep, all four lengths* | | | *0.04--0.60* | *0.12--1.92* | *0.10--1.65* |
+
+**Peak memory, MiB above baseline (`tracemalloc`):**
+
+| n | dataset | SAX via window | RePair | brute-force | HOT-SAX | RRA |
+|------:|------------|------:|------:|------:|------:|------:|
+| 2,299 | ecg0606 | 0.1 | 0.8 | 3.9 | 3.7 | 1.0 |
+| 5,400 | stdb_308 | 0.1 | 1.8 | 9.3 | 8.9 | 2.3 |
+| 21,600 | mitdbx_108 | 0.3 | 7.0 | 37.9 | 35.9 | 9.2 |
+| 35,040 | dutch_power | 0.6 | 11.3 | 61.9 | 58.4 | 15.3 |
+
+For brute force and HOT-SAX the peak is the up-front table of z-normalized windows (about n × `win` floats, built once before the search), which is why the two are nearly equal. RRA z-normalizes on the fly and keeps no such table.
 
 **SAX-VSM (Cylinder-Bell-Funnel, 30 train / 900 test):**
 
