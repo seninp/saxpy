@@ -5,6 +5,12 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Performance
+- **HOT-SAX** — the random-phase nearest-neighbour scan computes distances in growing blocks, one
+  NumPy call each, and stops exactly where the one-call-per-neighbour loop stopped. Discords,
+  NN distances and distance-call counts are unchanged for every `random_state`; the search is
+  1.4--3.8× faster on the README datasets (5.2× on the search phase at n = 35,040).
+
 ### Changed
 - README **Getting started** — venv-first PyPI install (PEP 668), quick start with expected
   output, import cheat sheet (`znorm` / `paa` submodule note).
