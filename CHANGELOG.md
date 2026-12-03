@@ -58,7 +58,7 @@ User-facing packaging and onboarding improvements (no algorithm changes).
   NumPy pairwise reductions adopted earlier in 2.x could flip the symbol of a PAA segment
   mean near zero (e.g. ecg0606 at index 87, `w=100, paa=4, alphabet=4`).
 
-## [2.0.0] — 2026-06
+## [2.0.0] — 2026-06-29
 
 First modern PyPI release. (The only artifact previously on PyPI was the legacy
 `1.0.1.dev167` pbr snapshot; 2.0.0 supersedes it.) This release modernizes the
