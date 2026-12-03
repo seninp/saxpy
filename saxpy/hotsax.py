@@ -110,7 +110,7 @@ def find_best_discord_hotsax(
 
     distance_calls = 0
 
-    visit_array = np.zeros(len(series), dtype=int)
+    n_windows = len(series) - win_size + 1
 
     """[4.0] and we are off iterating over the magic array entries"""
     for entry in magic_array:
@@ -167,31 +167,38 @@ def find_best_discord_hotsax(
             """[13.0] if not broken above,
             we shall proceed with random search"""
             if do_random_search:
-                """[14.0] build that random visit order array"""
-                curr_idx = 0
-                for i in range(0, (len(series) - win_size + 1)):
-                    if i not in visit_set:
-                        visit_array[curr_idx] = i
-                        curr_idx += 1
-                it_order = rng.permutation(visit_array[0:curr_idx])
-                curr_idx -= 1
+                """[14.0] build that random visit order array: every window not
+                in visit_set, ascending, then shuffled. Vectorized: the former
+                per-index Python scan was O(n) interpreted work per candidate.
+                The array fed to permutation() is unchanged, so the search
+                trajectory is identical for a given random_state."""
+                unvisited = np.ones(n_windows, dtype=bool)
+                visited_idx = np.fromiter(visit_set, dtype=np.intp, count=len(visit_set))
+                unvisited[visited_idx[visited_idx < n_windows]] = False
+                it_order = rng.permutation(np.flatnonzero(unvisited))
 
-                """[15.0] and go random"""
-                while curr_idx >= 0:
-                    rand_pos = it_order[curr_idx]
-                    curr_idx -= 1
-
-                    # Vectorized euclidean, not early_abandoned_euclidean -- see
-                    # the note in the occurrences loop above (audit #17).
-                    dist = euclidean(cur_seq, znorms[rand_pos])
-                    distance_calls += 1
-
-                    """[16.0] keep the books up-to-date again"""
-                    if dist < nn_dist:
-                        nn_dist = dist
-                    if dist < best_so_far_distance:
-                        nn_dist = dist
+                """[15.0] and go random -- in growing blocks. Each block's
+                distances come from one NumPy call (the same formula as
+                euclidean(), row-wise), and the scan stops at the first distance
+                below best-so-far: exactly where the former one-call-per-
+                neighbour loop stopped, so nn_dist, the discords and
+                distance_calls are unchanged. Small first blocks keep the waste
+                low when the search abandons early, which is the common case."""
+                order = it_order[::-1]
+                start, block = 0, 16
+                while start < len(order):
+                    idx = order[start : start + block]
+                    dists = np.sqrt(np.sum((znorms[idx] - cur_seq) ** 2, axis=1))
+                    below = np.flatnonzero(dists < best_so_far_distance)
+                    if below.size:
+                        examined = int(below[0]) + 1
+                        distance_calls += examined
+                        nn_dist = min(nn_dist, float(dists[:examined].min()))
                         break
+                    distance_calls += len(idx)
+                    nn_dist = min(nn_dist, float(dists.min()))
+                    start += block
+                    block = min(block * 2, 4096)
 
             """[17.0] and BIGGER books -- tie-break on the lowest position so
             the result matches find_discords_brute_force and never depends on
