@@ -108,3 +108,11 @@ def test_znorm_threshold_is_forwarded(monkeypatch):
     find_discords_hotsax(series, win_size=30, num_discords=1, znorm_threshold=2.5)
 
     assert seen["znorm_threshold"] == 2.5
+
+
+def test_hotsax_distances_are_plain_floats():
+    """Every reported distance is a Python float, whichever loop found it (the
+    occurrence loop computes np.float64, the blocked random scan float)."""
+    dd = np.genfromtxt("data/ecg0606_1.csv", delimiter=",")
+    discords = find_discords_hotsax(dd, num_discords=4)
+    assert all(type(d) is float for _, d in discords)
