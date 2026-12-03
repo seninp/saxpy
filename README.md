@@ -359,10 +359,10 @@ A discord search is a nearest-neighbour search, and its work is the number of su
 | how one distance is computed | search time per distance |
 |---|---:|
 | brute force: a whole row of distances in one vectorized NumPy call | ~0.1 µs |
-| HOT-SAX: one Python-level call per distance | ~3 µs |
+| HOT-SAX: same-word neighbours one Python-level call each, the rest in growing blocks of one NumPy call | ~0.6--1.6 µs |
 | RRA: variable-length spans, z-normalized and PAA-reduced on every call | ~45--50 µs |
 
-That 30--500× spread per distance is larger than the differences between the algorithms at these sizes, so wall-clock ends up ranking implementation styles, not algorithms. At n = 21,600, for example, RRA takes about as long as brute force (77 s vs 73 s of search) while computing 0.17% of its distances. Compare algorithms by distance calls; use wall-clock to estimate how long a job takes *in saxpy*.
+That spread of up to 500× per distance is larger than the differences between the algorithms at these sizes, so wall-clock ends up ranking implementation styles, not algorithms. At n = 21,600, for example, RRA takes about as long as brute force (77 s vs 73 s of search) while computing 0.17% of its distances. Compare algorithms by distance calls; use wall-clock to estimate how long a job takes *in saxpy*.
 
 **Distance calls** (share of brute force in parentheses):
 
@@ -379,10 +379,10 @@ Brute force is O(n²) by construction. HOT-SAX and RRA are O(n²) only in the wo
 
 | n | dataset | SAX via window | RePair | brute-force search | HOT-SAX search | RRA search |
 |------:|------------|------:|------:|------:|------:|------:|
-| 2,299 | ecg0606 | 0.08 | 0.006 | 0.70 | 0.16 | 2.19 |
-| 5,400 | stdb_308 | 0.20 | 0.016 | 4.04 | 2.70 | 21.25 |
-| 21,600 | mitdbx_108 | 0.79 | 0.100 | 73.15 | 4.31 | 77.22 |
-| 35,040 | dutch_power | 1.30 | 0.182 | 244.25 | 20.22 | 220.56 |
+| 2,299 | ecg0606 | 0.08 | 0.006 | 0.70 | 0.08 | 2.19 |
+| 5,400 | stdb_308 | 0.20 | 0.016 | 4.04 | 0.94 | 21.25 |
+| 21,600 | mitdbx_108 | 0.79 | 0.100 | 73.15 | 0.94 | 77.22 |
+| 35,040 | dutch_power | 1.30 | 0.182 | 244.25 | 3.88 | 220.56 |
 | | *prep, all four lengths* | | | *0.04--0.60* | *0.12--1.92* | *0.10--1.65* |
 
 **Peak memory, MiB above baseline (`tracemalloc`):**
