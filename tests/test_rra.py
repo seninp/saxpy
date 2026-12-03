@@ -75,6 +75,21 @@ def test_rra_rejects_window_too_large():
         find_discords_rra(np.zeros(50), win_size=100)
 
 
+@pytest.mark.parametrize("budget", [0, 0.05, 1, None])
+def test_rra_span_cache_budget_does_not_change_results(budget):
+    """Disabled (0), a budget that fills mid-search (0.05 MiB), a small one and an
+    unlimited cache must all give exactly the default's discords and NN distances."""
+    ecg = _ecg()
+    ref = find_discords_rra(ecg, 100, 4, 4, num_discords=3)
+    got = find_discords_rra(ecg, 100, 4, 4, num_discords=3, span_cache_mb=budget)
+    assert got == ref
+
+
+def test_rra_rejects_negative_span_cache_budget():
+    with pytest.raises(ValueError):
+        find_discords_rra(_ecg(), 100, 4, 4, span_cache_mb=-1)
+
+
 def test_paa2_matches_reference():
     """_paa2 fractional-boundary PAA, pinned against jmotif C++ output."""
     np.testing.assert_allclose(

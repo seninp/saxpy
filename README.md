@@ -326,7 +326,19 @@ signature:
 
     def find_discords_rra(series, win_size, paa_size=3, alphabet_size=3,
                           nr_strategy="none", znorm_threshold=0.01, num_discords=2,
-                          random_state=0)
+                          random_state=0, span_cache_mb=256)
+
+**Memory vs speed.** RRA compares the same grammar spans many times, so it caches each
+z-normalized span for the whole search. `span_cache_mb` caps that cache (default 256 MiB).
+When the cap is reached, the spans already stored are still reused and new ones are
+computed on every call, as without a cache. `0` disables the cache and `None` removes the cap.
+The setting never changes the results, only time and memory. On the README datasets the
+whole cache fits in the default budget: it makes the search 6.6–8.8× faster and adds up to
+about 100 MiB (see [Algorithm performance](#algorithm-performance)). A budget well below that
+gains little: on stdb_308 a 2 MiB budget took 17.4 s, against 18.2 s without a cache and 2.4 s with the default. The cap
+is a bound for long series. There most spans are compared only a few times, so caching gains
+little: on a 537k-point ECG an uncapped cache in the C++ implementation tripled peak memory
+for a 3.5% speedup.
 
 ### 7.0 Time series classification with SAX-VSM
 
@@ -482,7 +494,9 @@ the raw series.
 For brute force and HOT-SAX the peak is the up-front table of z-normalized windows (about
 n × `win` floats, built once before the search), which is why the two are nearly equal. For RRA
 it is the cache of z-normalized spans, which fills during the search and holds one array per
-distinct (span, compared length) pair.
+distinct (span, compared length) pair. It is capped by `span_cache_mb` (default 256 MiB, so
+none of these rows hits the cap). With `span_cache_mb=0` RRA keeps no cache: its peak is then
+1.0–15.3 MiB on these rows and its search runs about 45–50 µs per distance, 6.6–8.8× slower.
 
 **SAX-VSM (Cylinder-Bell-Funnel, 30 train / 900 test):**
 

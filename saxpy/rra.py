@@ -81,14 +81,45 @@ def _fast_znorm(x, znorm_threshold):
     return xc
 
 
+DEFAULT_SPAN_CACHE_MB = 256
+"""Default memory budget, in MiB, for the RRA span cache (see :func:`find_discords_rra`)."""
+
+
+class _SpanCache:
+    """z-normalized spans of one RRA search, keyed by ``(start, end, target_len)``.
+
+    Bounded by a memory budget: once the next span would exceed it, new spans are
+    computed on every call as before and only the spans already stored are reused.
+    The budget counts each array's data plus a fixed per-entry estimate for the
+    array header, key and dict slot, so it approximates the real footprint.
+    """
+
+    _ENTRY_OVERHEAD = 256  # bytes: ndarray header, key tuple, dict slot
+
+    def __init__(self, budget_bytes):
+        self.budget = budget_bytes
+        self.used = 0
+        self.spans = {}
+
+    def get(self, key):
+        return self.spans.get(key)
+
+    def put(self, key, z):
+        size = z.nbytes + self._ENTRY_OVERHEAD
+        if self.used + size <= self.budget:
+            self.spans[key] = z
+            self.used += size
+
+
 def _span_znorm(series, start, end, target_len, znorm_threshold, cache):
     """z-normalized ``series[start:end]``, PAA-reduced first when ``target_len`` is shorter.
 
     RRA compares the same grammar spans many times (on the test series each
     (span, target length) pair recurs 9-80 times), and the PAA reduction is a
-    sequential Python loop kept for bit-parity with R/Java. ``cache`` maps
-    ``(start, end, target_len)`` to the result so each one is computed once; the
-    arithmetic is unchanged, so results are bit-identical with or without it.
+    sequential Python loop kept for bit-parity with R/Java. ``cache`` (a
+    :class:`_SpanCache`, or ``None``) stores the result so each one is computed
+    once; the arithmetic is unchanged, so results are bit-identical with or
+    without it.
     """
     key = (start, end, target_len)
     if cache is not None:
@@ -100,7 +131,7 @@ def _span_znorm(series, start, end, target_len, znorm_threshold, cache):
         x = _paa2(x, target_len)
     z = _fast_znorm(x, znorm_threshold)
     if cache is not None:
-        cache[key] = z
+        cache.put(key, z)
     return z
 
 
@@ -124,7 +155,8 @@ def _normalized_distance(
     only valid (and only used) when subsequence 1 is the shorter-or-equal of the
     pair, i.e. it is compared at its full length.
 
-    ``cache`` is an optional dict shared across one search; see :func:`_span_znorm`.
+    ``cache`` is an optional :class:`_SpanCache` shared across one search; see
+    :func:`_span_znorm`.
     """
     len1 = end1 - start1
     len2 = end2 - start2
@@ -257,6 +289,7 @@ def find_discords_rra(
     znorm_threshold=0.01,
     num_discords=2,
     random_state=0,
+    span_cache_mb=DEFAULT_SPAN_CACHE_MB,
 ):
     """Find discords (anomalies) with the Rare Rule Anomaly algorithm.
 
@@ -281,6 +314,15 @@ def find_discords_rra(
             ``random.Random`` -- to choose a different reproducible trajectory,
             or ``None`` for an unseeded one. Only the distance-call count and
             search order depend on it; the reported discords do not.
+        span_cache_mb: memory budget, in MiB, for caching z-normalized spans
+            during the search (default 256). RRA compares the same grammar
+            spans many times; caching them makes the search 6-9x faster on the
+            README datasets at a cost of memory (about 116 MiB at n = 35,040).
+            When the budget fills, stored spans are still reused and further
+            spans are computed on every call. A budget well below the search's
+            working set gains little, so treat it as a memory bound rather than
+            a dial. ``0`` disables the cache and ``None`` removes the limit. The
+            results are identical for every setting.
 
     Returns:
         A list of :class:`RRADiscord`, ordered by discovery (most anomalous
@@ -293,6 +335,8 @@ def find_discords_rra(
     series = np.asarray(series, dtype=float)
     if win_size < 1:
         raise ValueError("win_size must be a positive integer.")
+    if span_cache_mb is not None and span_cache_mb < 0:
+        raise ValueError("span_cache_mb must be >= 0 or None.")
     if len(series) < win_size:
         raise ValueError("win_size cannot exceed the series length.")
 
@@ -395,7 +439,12 @@ def find_discords_rra(
     global_visited = set()
     discords = []
     # z-normalized (and PAA-reduced) spans, shared by every discord of this search.
-    span_cache = {}
+    if span_cache_mb is None:
+        span_cache = _SpanCache(float("inf"))
+    elif span_cache_mb > 0:
+        span_cache = _SpanCache(span_cache_mb * 1024 * 1024)
+    else:
+        span_cache = None
 
     while len(discords) < num_discords:
         d = _find_best_rra_discord(
