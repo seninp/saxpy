@@ -210,4 +210,5 @@ def find_best_discord_hotsax(
                 best_so_far_distance = nn_dist
                 best_so_far_position = curr_pos
 
-    return best_so_far_position, best_so_far_distance
+    # plain float either way: the occurrence loop yields np.float64, the blocked scan float
+    return best_so_far_position, float(best_so_far_distance)

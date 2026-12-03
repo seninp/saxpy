@@ -261,7 +261,7 @@ Further reading: the paper that introduces these variants, [Mohammad & Nishida, 
 
 It returns the discords as `(position, nearest-neighbour distance)` pairs:
 
-    [(430, 5.279080006171839), (318, np.float64(4.175756357308694))]
+    [(430, 5.279080006171839), (318, 4.175756357308694)]
 
 The parameters are the sliding window size, the number of discords, the PAA and alphabet sizes,
 the z-normalization threshold, the SAX type, and a seed:
@@ -442,8 +442,8 @@ discord search pathological, so it is avoided), discretized with `win=100, paa=4
 finding two discords with `random_state=0`. Each length is a different signal, so read the
 rows as real-world cost at that scale, not as a controlled scaling curve. Measured on an AMD
 Ryzen 9 5950X (one core, Python 3.12, NumPy 2.5) with a standalone benchmark harness. The
-HOT-SAX timings include the blocked random-phase scan, and the RRA timings the span cache; both
-are on master but not yet released (see [CHANGELOG.md](CHANGELOG.md)).
+HOT-SAX timings include the blocked random-phase scan and the RRA timings the span cache, both
+new in 2.1.0 (see [CHANGELOG.md](CHANGELOG.md)).
 
 ### Count distance calls, not seconds
 
@@ -516,11 +516,11 @@ none of these rows hits the cap). With `span_cache_mb=0` RRA keeps no cache: its
 
 ## What's new
 
-**2.0.1** (July 2026, [PyPI](https://pypi.org/project/saxpy/)): packaging and onboarding.
+**2.1.0** (December 2026, [PyPI](https://pypi.org/project/saxpy/)): faster discord search.
 
-  * The wheel includes the **ecg0606** sample: `from saxpy import ecg0606_path`.
-  * The public API is re-exported from the top-level package (`from saxpy import …`).
-  * The README has an install guide (virtual environment first), a quick start, and an import cheat sheet.
+  * HOT-SAX is 1.4–3.8× faster: the random-phase scan computes distances in blocks, with identical results.
+  * RRA is 6.6–8.8× faster: it caches z-normalized spans for the whole search, with identical results. The new `span_cache_mb` argument (default 256 MiB) caps the cache's memory; see §6.0.
+  * HOT-SAX returns plain `float` distances.
 
 Earlier releases and unreleased changes on master are in [CHANGELOG.md](CHANGELOG.md).
 
