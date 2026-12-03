@@ -5,6 +5,8 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-03
+
 ### Performance
 - **HOT-SAX** — the random-phase nearest-neighbour scan computes distances in growing blocks, one
   NumPy call each, and stops exactly where the one-call-per-neighbour loop stopped. Discords,
@@ -24,6 +26,11 @@ All notable changes to saxpy are documented here. This project adheres to
   `None` removes the cap. Results are identical for every setting. The cache needs about
   2.5–3 KiB per series point, so the default covers series up to roughly 85,000 points at full
   speed and bounds memory beyond that. The README lists times for several budgets.
+
+### Fixed
+- **HOT-SAX** returns plain Python `float` distances again. The blocked scan made some
+  distances `float` and others `np.float64`, depending on which loop found the nearest
+  neighbour; the values were the same.
 
 ### Changed
 - README **Getting started** — venv-first PyPI install (PEP 668), quick start with expected
