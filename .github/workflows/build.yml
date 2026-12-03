@@ -1,8 +1,11 @@
 name: Python package
 
 on:
-  - push
-  - pull_request
+  # push only on master: a PR branch push is already covered by pull_request, and running
+  # both doubled every job.
+  push:
+    branches: [master]
+  pull_request:
 
 jobs:
   build:
@@ -12,6 +15,14 @@ jobs:
       matrix:
         platform: [ubuntu-latest, macOS-15, windows-latest]
         python-version: ['3.10', '3.11', '3.12', '3.13']
+        exclude:
+          # macOS runners are scarce on the Free plan (5 concurrent jobs per account) and
+          # GitHub-hosted macOS often fails to start a job; the oldest and newest Python
+          # are enough there.
+          - platform: macOS-15
+            python-version: '3.11'
+          - platform: macOS-15
+            python-version: '3.12'
 
     steps:
       - uses: actions/checkout@v4
