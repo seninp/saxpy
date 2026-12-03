@@ -8,6 +8,9 @@ All notable changes to saxpy are documented here. This project adheres to
 ### Changed
 - README **Getting started** — venv-first PyPI install (PEP 668), quick start with expected
   output, import cheat sheet (`znorm` / `paa` submodule note).
+- README **Algorithm performance** — re-measured on the 5950X; adds a distance-call table, splits
+  discord-search wall-clock from its setup, and explains why wall-clock is the wrong yardstick for
+  comparing the algorithms in a Python implementation.
 
 ## [2.0.1] — 2026-07-23
 
