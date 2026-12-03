@@ -421,8 +421,8 @@ discord search pathological, so it is avoided), discretized with `win=100, paa=4
 finding two discords with `random_state=0`. Each length is a different signal, so read the
 rows as real-world cost at that scale, not as a controlled scaling curve. Measured on an AMD
 Ryzen 9 5950X (one core, Python 3.12, NumPy 2.5) with a standalone benchmark harness. The
-HOT-SAX timings include the blocked random-phase scan that is on master but not yet released
-(see [CHANGELOG.md](CHANGELOG.md)).
+HOT-SAX timings include the blocked random-phase scan, and the RRA timings the span cache; both
+are on master but not yet released (see [CHANGELOG.md](CHANGELOG.md)).
 
 ### Count distance calls, not seconds
 
@@ -436,12 +436,12 @@ Python the cost of one distance depends far more on how it is computed than on t
 |---|---:|
 | brute force: a whole row of distances in one vectorized NumPy call | ~0.1 µs |
 | HOT-SAX: same-word neighbours one Python-level call each, the rest in growing blocks of one NumPy call | ~0.6–1.6 µs |
-| RRA: variable-length spans, z-normalized and PAA-reduced on every call | ~45–50 µs |
+| RRA: variable-length spans, one Python-level call each; each span z-normalized and PAA-reduced once, then cached | ~5–7 µs |
 
-That spread of up to 500× per distance is larger than the differences between the algorithms
+That spread of up to 70× per distance is larger than the differences between the algorithms
 at these sizes, so wall-clock time ranks implementation styles rather than algorithms. At
-n = 21,600, for example, RRA takes about as long as brute force (77 s vs 73 s of search) while
-computing 0.17% of its distances. Compare algorithms by distance calls; use wall-clock time to
+n = 21,600, for example, RRA computes 0.17% of brute force's distances but takes 13% of its
+search time (9.7 s vs 73 s). Compare algorithms by distance calls; use wall-clock time to
 estimate how long a job takes in saxpy.
 
 **Distance calls** (share of brute force in parentheses):
@@ -464,24 +464,25 @@ the raw series.
 
 | n | dataset | SAX via window | RePair | brute-force search | HOT-SAX search | RRA search |
 |------:|------------|------:|------:|------:|------:|------:|
-| 2,299 | ecg0606 | 0.08 | 0.006 | 0.70 | 0.08 | 2.19 |
-| 5,400 | stdb_308 | 0.20 | 0.016 | 4.04 | 0.94 | 21.25 |
-| 21,600 | mitdbx_108 | 0.79 | 0.100 | 73.15 | 0.94 | 77.22 |
-| 35,040 | dutch_power | 1.30 | 0.182 | 244.25 | 3.88 | 220.56 |
-| | *prep, all four lengths* | | | *0.04–0.60* | *0.12–1.92* | *0.10–1.65* |
+| 2,299 | ecg0606 | 0.08 | 0.006 | 0.70 | 0.08 | 0.33 |
+| 5,400 | stdb_308 | 0.20 | 0.016 | 4.04 | 0.94 | 2.61 |
+| 21,600 | mitdbx_108 | 0.79 | 0.100 | 73.15 | 0.94 | 9.67 |
+| 35,040 | dutch_power | 1.30 | 0.182 | 244.25 | 3.88 | 24.99 |
+| | *prep, all four lengths* | | | *0.04–0.60* | *0.12–1.92* | *0.09–1.51* |
 
 **Peak memory, MiB above baseline (`tracemalloc`):**
 
 | n | dataset | SAX via window | RePair | brute-force | HOT-SAX | RRA |
 |------:|------------|------:|------:|------:|------:|------:|
-| 2,299 | ecg0606 | 0.1 | 0.8 | 3.9 | 3.7 | 1.0 |
-| 5,400 | stdb_308 | 0.1 | 1.8 | 9.3 | 8.9 | 2.3 |
-| 21,600 | mitdbx_108 | 0.3 | 7.0 | 37.9 | 35.9 | 9.2 |
-| 35,040 | dutch_power | 0.6 | 11.3 | 61.9 | 58.4 | 15.3 |
+| 2,299 | ecg0606 | 0.1 | 0.8 | 3.9 | 3.7 | 6.0 |
+| 5,400 | stdb_308 | 0.1 | 1.8 | 9.3 | 8.9 | 14.6 |
+| 21,600 | mitdbx_108 | 0.3 | 7.0 | 37.9 | 35.9 | 66.3 |
+| 35,040 | dutch_power | 0.6 | 11.3 | 61.9 | 58.4 | 116.3 |
 
 For brute force and HOT-SAX the peak is the up-front table of z-normalized windows (about
-n × `win` floats, built once before the search), which is why the two are nearly equal. RRA
-z-normalizes on the fly and keeps no such table.
+n × `win` floats, built once before the search), which is why the two are nearly equal. For RRA
+it is the cache of z-normalized spans, which fills during the search and holds one array per
+distinct (span, compared length) pair.
 
 **SAX-VSM (Cylinder-Bell-Funnel, 30 train / 900 test):**
 

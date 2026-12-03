@@ -10,6 +10,13 @@ All notable changes to saxpy are documented here. This project adheres to
   NumPy call each, and stops exactly where the one-call-per-neighbour loop stopped. Discords,
   NN distances and distance-call counts are unchanged for every `random_state`; the search is
   1.4--3.8× faster on the README datasets (5.2× on the search phase at n = 35,040).
+- **RRA** — each `find_discords_rra` call caches the z-normalized (and, where needed,
+  PAA-reduced) span for every (start, end, target length) it compares. RRA compared the same
+  few thousand spans hundreds of thousands of times and redid the Python-level PAA on every
+  call. The cache performs the same arithmetic in the same order, so discords, NN distances and
+  distance-call counts are bit-identical; the search is 6.6--8.8× faster on the README
+  datasets. The cache raises RRA's peak memory, for example from 15 MiB to 116 MiB at
+  n = 35,040.
 
 ### Changed
 - README **Getting started** — venv-first PyPI install (PEP 668), quick start with expected
