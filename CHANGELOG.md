@@ -31,6 +31,12 @@ User-facing packaging and onboarding improvements (no algorithm changes).
 ### Changed
 - PyPI **Documentation** URL now points at the saxpy README.
 
+### Fixed
+- Univariate z-normalization and PAA use left-to-right sequential summation again, as
+  jmotif-R (`_paa2`, `_znorm`) and Java (`TSProcessor.paa`, `TSProcessor.znorm`) do. The
+  NumPy pairwise reductions adopted earlier in 2.x could flip the symbol of a PAA segment
+  mean near zero (e.g. ecg0606 at index 87, `w=100, paa=4, alphabet=4`).
+
 ## [2.0.0] — 2026-06
 
 First modern PyPI release. (The only artifact previously on PyPI was the legacy
