@@ -21,9 +21,13 @@ jupyter/.ipynb*
 /.vscode/
 .idea/
 
-# Internal benchmarking / research work product (harnesses, reports, profiling,
-# cross-impl studies) — kept local, never published with the OSS library.
-benchmarks/
+# Internal benchmarking / research work product (reports, profiling, cross-impl
+# studies) — kept local. The two scripts that produce the README's tables are
+# published so the tables can be regenerated; the sdist allowlist in
+# pyproject.toml keeps all of benchmarks/ out of the PyPI package.
+benchmarks/*
+!benchmarks/discord_bench.py
+!benchmarks/span_budget.py
 saxpy_benchmark_report.html
 
 # Cursor / Claude / agent artifacts — never commit
