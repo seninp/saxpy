@@ -166,3 +166,108 @@ def test_normalized_distance_is_symmetric_in_length_handling():
     series = np.linspace(0, 1, 20)
     d = _normalized_distance(0, 4, 5, 13, series)
     assert d >= 0 and np.isfinite(d)
+
+
+def _walk(seed, n=300):
+    return np.cumsum(np.random.default_rng(seed).standard_normal(n))
+
+
+def _record_search(monkeypatch):
+    """Record the candidate intervals of the first search and every span pair compared."""
+    import saxpy.rra as rra
+
+    seen = {"intervals": None, "pairs": []}
+    find, dist = rra._find_best_rra_discord, rra._normalized_distance
+
+    def find_rec(series, win_size, grammar, indexes, intervals, *args, **kwargs):
+        if seen["intervals"] is None:
+            seen["intervals"] = [(iv.rule_id, iv.start, iv.end) for iv in intervals]
+        return find(series, win_size, grammar, indexes, intervals, *args, **kwargs)
+
+    def dist_rec(start1, end1, start2, end2, *args, **kwargs):
+        seen["pairs"].append((start1, end1, start2, end2))
+        return dist(start1, end1, start2, end2, *args, **kwargs)
+
+    monkeypatch.setattr(rra, "_find_best_rra_discord", find_rec)
+    monkeypatch.setattr(rra, "_normalized_distance", dist_rec)
+    return seen
+
+
+def _uncovered_runs(intervals, n, min_len):
+    """Zero-coverage runs of at least min_len points, rebuilt from the rule intervals."""
+    coverage = np.zeros(n, dtype=int)
+    for rule_id, start, end in intervals:
+        if rule_id != -1:
+            coverage[start:end] += 1
+    runs, start = [], None
+    for i, c in enumerate(list(coverage) + [1]):
+        if c == 0 and start is None:
+            start = i
+        elif c > 0 and start is not None:
+            if i - start >= min_len:
+                runs.append((start, i))
+            start = None
+    return runs
+
+
+@pytest.mark.parametrize("nr_strategy", ["none", "exact", "mindist"])
+def test_rra_compares_zero_coverage_runs_at_their_spans(monkeypatch, nr_strategy):
+    """Rule -1 intervals hold series positions; RRA must compare them as stored.
+
+    They used to be read through the token index map: under "exact" and "mindist"
+    that raised IndexError or compared unrelated spans, and under "none" it compared
+    a zero-coverage run (s, e) as (s, e + win_size)."""
+    seen = _record_search(monkeypatch)
+    zero_candidates_compared = 0
+    for seed in range(5000, 5015):
+        for win, paa, alpha in [(30, 4, 4), (10, 5, 6)]:
+            seen["intervals"], seen["pairs"] = None, []
+            find_discords_rra(_walk(seed), win, paa, alpha, nr_strategy=nr_strategy)
+            spans = {(s, e) for _, s, e in seen["intervals"] or []}
+            zero = {(s, e) for r, s, e in seen["intervals"] or [] if r == -1}
+            for start1, end1, start2, end2 in seen["pairs"]:
+                assert (start1, end1) in spans
+                assert (start2, end2) in spans, (seed, win, (start2, end2))
+                zero_candidates_compared += (start1, end1) in zero and len(zero) > 1
+    assert zero_candidates_compared > 0  # the zero-coverage path ran
+
+
+def test_rra_keeps_uncovered_run_at_series_end(monkeypatch):
+    """A zero-coverage run that reaches the last point is a candidate, like one at the start."""
+    seen = _record_search(monkeypatch)
+    find_discords_rra(_walk(5006), 30, 4, 4, num_discords=1)
+    assert (-1, 294, 300) in seen["intervals"]
+    for seed in range(5000, 5015):
+        for win, paa, alpha in [(30, 4, 4), (10, 5, 6)]:
+            seen["intervals"] = None
+            find_discords_rra(_walk(seed), win, paa, alpha, num_discords=1)
+            if seen["intervals"] is None:
+                continue  # nothing covered at all: see the next test
+            zero = [(s, e) for r, s, e in seen["intervals"] if r == -1]
+            assert zero == _uncovered_runs(seen["intervals"], 300, max(2, paa))
+
+
+def test_rra_series_without_rules_has_one_candidate_and_no_discord(monkeypatch):
+    """When no rule covers any point, the whole series is one zero-coverage run. It has
+    no neighbour outside its own exclusion zone, so RRA reports no discord."""
+    seen = _record_search(monkeypatch)
+    assert find_discords_rra(_walk(5007), 10, 5, 6, num_discords=1) == []
+    assert seen["intervals"] == [(-1, 0, 300)]
+
+
+def test_rra_never_reports_infinite_nn_distance():
+    """A candidate whose exclusion zone covers every other start has no NN distance
+    (it stayed inf and won); it must be skipped, as GrammarViz does."""
+    for seed in range(40):
+        for d in find_discords_rra(_walk(seed, 35), 20, 4, 4, num_discords=3):
+            assert np.isfinite(d.nn_distance), (seed, d)
+            assert d.nn_distance > 0
+
+
+def test_rra_stops_at_zero_nn_distance():
+    """On an exactly repeated pattern later candidates have NN distance 0. An exact
+    repeat is not a discord, so the search stops there, as GrammarViz does."""
+    pattern = np.cumsum(np.random.default_rng(1).standard_normal(50))
+    discords = find_discords_rra(np.tile(pattern, 6), 20, 4, 4, num_discords=3)
+    assert 1 <= len(discords) < 3
+    assert all(d.nn_distance > 0 for d in discords)

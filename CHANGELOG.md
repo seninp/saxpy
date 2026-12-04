@@ -5,6 +5,41 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Fixed
+- **RRA compares zero-coverage runs at their own spans** — since 2.0.0, RRA stored each
+  uncovered run (rule `-1`) as series positions but read it back through the SAX token index.
+  With `nr_strategy="exact"` or `"mindist"` the lookup raised `IndexError` (25 and 31 of 60
+  seeded random walks, n = 300, w = 30) or compared unrelated spans. With `"none"` it compared
+  a neighbouring run (s, e) as (s, e + win_size). RRA now compares the stored span, as
+  GrammarViz does. Results change whenever a series has two or more uncovered runs.
+- **RRA keeps an uncovered run at the end of the series** — since 2.0.0, a run that reached
+  the last point was never closed, so it was never a candidate; a run at the start was. RRA
+  now closes it, as GrammarViz `getZeroIntervals` does, and such a run can be the top discord.
+  As at the start and in the middle, a run shorter than `max(2, paa_size)` points is dropped
+  (GrammarViz `filterZeroIntervalsForAnomalySearch` / `minUncoveredGapLength`).
+- **RRA reports only finite, positive NN distances** — since 2.0.0, a candidate whose
+  exclusion zone covered the start of every other candidate kept NN distance `inf` and won
+  (102 of 480 short random walks: n = 30, 34, …, 90; seeds 0–9; (w, paa, a) = (10, 3, 3),
+  (20, 4, 4), (15, 5, 6); num_discords = 3). RRA now skips it: no `inf` discord appears in any
+  sampling tried after the fix. RRA also stops when the best remaining NN distance is exactly
+  0 (an exact repeat), as GrammarViz does. `find_discords_rra` may therefore return fewer
+  discords than before, or none.
+- Together these three change RRA results on seeded random walks (n = 300, seeds 5000–5059,
+  (w, paa, a) = (30, 4, 4), (10, 5, 6), (20, 6, 8), num_discords = 2). Of 180 runs per
+  strategy, the discord spans change in 70 with `"none"`, 71 with `"exact"` and 24 with
+  `"mindist"`, and only the NN distances change in 33, 28 and 9. Another 33 runs with
+  `"exact"` and 58 with `"mindist"` raised `IndexError` before and now return discords.
+  The ecg0606 results pinned by the tests and by jmotif-conformance (w = 100, 120 and 150) do
+  not change: that series has no uncovered run at those settings.
+- **HOT-SAX and brute-force discords on multi-dimensional input** — the vectorized distance
+  summed over time only, leaving one distance per dimension, and the search kept the smallest
+  of them. HOT-SAX has done this since 2.1.0 (the blocked random scan), so the 2.1.0 claim
+  that discords and NN distances were unchanged did not hold for 2-D input;
+  `find_discords_brute_force` has done it since 2.0.0. Both now take the Euclidean distance
+  over the whole window. On a 150 × 2 random walk (w = 20) the discords move from
+  (106, 4.117), (25, 3.624) to (106, 7.535), (8, 6.827), the answer of an exhaustive search.
+  1-D results are unchanged.
+
 ### Documentation
 - **`span_cache_mb` table (README §6.0)** — re-measured in one run by the new
   `benchmarks/span_budget.py`, which also checks that every budget finds the same discords and
