@@ -336,7 +336,7 @@ def find_discords_rra(
         first). Every ``nn_distance`` is finite and positive. A candidate whose
         exclusion zone covers the start of every other candidate has no
         neighbour and is skipped, and the search stops when the best remaining
-        candidate has NN distance 0 (an exact repeat), as in GrammarViz. The list
+        candidate has NN distance exactly 0 (an exact repeat), as in GrammarViz. The list
         may therefore be shorter than ``num_discords``, or empty.
 
     The grammar's rule numbering and the random search order are not portable
@@ -419,7 +419,8 @@ def find_discords_rra(
                 zero_rule.occurrences.append(start)
                 zero_rule.intervals.append((start, i))
             in_interval = False
-    # a run that reaches the last point is closed here (GrammarViz getZeroIntervals)
+    # a run that reaches the last point is closed here (GrammarViz getZeroIntervals); the
+    # minimum length is GrammarViz filterZeroIntervalsForAnomalySearch / minUncoveredGapLength
     if in_interval and len(coverage) - start >= min_uncovered:
         intervals.append(_Interval(rule_id=-1, start=start, end=len(coverage)))
         zero_rule.occurrences.append(start)

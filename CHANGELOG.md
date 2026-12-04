@@ -14,14 +14,21 @@ All notable changes to saxpy are documented here. This project adheres to
   GrammarViz does. Results change whenever a series has two or more uncovered runs.
 - **RRA keeps an uncovered run at the end of the series** — since 2.0.0, a run that reached
   the last point was never closed, so it was never a candidate; a run at the start was. RRA
-  now adds it, as GrammarViz `getZeroIntervals` does, and such a run can be the top discord.
+  now closes it, as GrammarViz `getZeroIntervals` does, and such a run can be the top discord.
+  As at the start and in the middle, a run shorter than `max(2, paa_size)` points is dropped
+  (GrammarViz `filterZeroIntervalsForAnomalySearch` / `minUncoveredGapLength`).
 - **RRA reports only finite, positive NN distances** — since 2.0.0, a candidate whose
   exclusion zone covered the start of every other candidate kept NN distance `inf` and won
-  (102 of 480 short random walks, n = 30–90). RRA now skips it, and stops when the best
-  remaining NN distance is 0 (an exact repeat), as GrammarViz does. `find_discords_rra` may
-  therefore return fewer discords than before, or none.
-- Together these three change RRA results on seeded random walks (n = 300, num_discords = 2)
-  in 103 of 180 runs with `"none"`, 132 of 180 with `"exact"` and 91 of 180 with `"mindist"`.
+  (102 of 480 short random walks: n = 30, 34, …, 90; seeds 0–9; (w, paa, a) = (10, 3, 3),
+  (20, 4, 4), (15, 5, 6); num_discords = 3). RRA now skips it: no `inf` discord appears in any
+  sampling tried after the fix. RRA also stops when the best remaining NN distance is exactly
+  0 (an exact repeat), as GrammarViz does. `find_discords_rra` may therefore return fewer
+  discords than before, or none.
+- Together these three change RRA results on seeded random walks (n = 300, seeds 5000–5059,
+  (w, paa, a) = (30, 4, 4), (10, 5, 6), (20, 6, 8), num_discords = 2). Of 180 runs per
+  strategy, the discord spans change in 70 with `"none"`, 71 with `"exact"` and 24 with
+  `"mindist"`, and only the NN distances change in 33, 28 and 9. Another 33 runs with
+  `"exact"` and 58 with `"mindist"` raised `IndexError` before and now return discords.
   The ecg0606 results pinned by the tests and by jmotif-conformance (w = 100, 120 and 150) do
   not change: that series has no uncovered run at those settings.
 - **HOT-SAX and brute-force discords on multi-dimensional input** — the vectorized distance

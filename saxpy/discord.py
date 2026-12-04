@@ -57,8 +57,10 @@ def find_best_discord_brute_force(series, win_size, global_registry, znorms):
     """Find the single best discord among the not-yet-excluded candidates.
 
     The inner nearest-neighbour search is vectorized: for a candidate window,
-    ``((znorms - candidate) ** 2).sum(axis=1)`` is the squared Euclidean distance
-    to *every* window at once. Overlapping windows (within ``win_size`` of the
+    ``((znorms - candidate) ** 2).reshape(n_windows, -1).sum(axis=1)`` is the
+    squared Euclidean distance to *every* window at once. The reshape flattens a
+    multi-dimensional ``(win_size, dims)`` window, so the sum spans every
+    dimension. Overlapping windows (within ``win_size`` of the
     candidate) are masked out, and the minimum gives the candidate's exact NN
     distance. This replaces the former per-neighbour Python loop over
     ``early_abandoned_euclidean`` (which, per the audit, is ~47x slower per call
