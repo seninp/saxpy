@@ -96,32 +96,22 @@ def test_via_window():
     assert np.array_equal(np.array(bbc), np.array([2]))
 
 
-def test_win_size_one_preserves_information_unidim():
-    """Regression (audit #6): only the 'repeat' branch guarded win_size==1. For
-    'unidim' a length-1 window has zero variance, so znorm collapsed every value
-    to 0 -> the middle letter, mapping the whole series to a single word and
-    destroying all information. With the guard, distinct values now yield
-    distinct letters."""
-    dat = np.array([3.0, -2.0, 7.0, 0.5, -5.0])
-    sax = sax_via_window(dat, win_size=1, paa_size=1, alphabet_size=3, nr_strategy=None)
-
-    # Not collapsed into one bucket, and every window is accounted for.
-    assert len(sax) > 1
-    assert sum(len(v) for v in sax.values()) == len(dat)
-    # Largest value -> top letter, smallest -> bottom letter (sign-preserving).
-    assert 2 in sax["c"]  # value 7.0 is the max -> 'c'
-    assert 4 in sax["a"]  # value -5.0 is the min -> 'a'
+def test_win_size_one_gives_middle_letter_unidim():
+    """A one-point window has SD 0, so it z-normalizes to 0 and gets the middle letter,
+    as in jmotif-sax and jmotif-R. saxpy skipped z-normalization at win_size 1 before
+    and gave 'd d a c c d' here."""
+    dat = np.array([3.0, 2.0, -1.0, 0.5, 0.2, 2.5])
+    sax = sax_via_window(dat, win_size=1, paa_size=1, alphabet_size=4, nr_strategy=None)
+    assert dict(sax) == {"c": list(range(6))}
 
 
-def test_win_size_one_preserves_information_independent():
-    """Regression (audit #6): same collapse affected the 'independent' branch."""
+def test_win_size_one_gives_middle_letter_independent():
+    """The 'independent' mode follows the same rule in each dimension."""
     dat = np.array([[1.0, -2.0], [5.0, 3.0], [-4.0, 8.0]])
     sax = sax_via_window(
         dat, win_size=1, paa_size=1, alphabet_size=3, sax_type="independent", nr_strategy=None
     )
-
-    assert len(sax) > 1
-    assert sum(len(v) for v in sax.values()) == dat.shape[0]
+    assert dict(sax) == {"bb": [0, 1, 2]}
 
 
 def test_repeat_rejects_alphabet_larger_than_samples():
@@ -171,7 +161,7 @@ def test_ecg0606_window_87_matches_r_java():
     assert pos_to_word[87] == "bdab"
 
 
-# SAX words that jmotif-sax (jMotif/SAX#45 head c726d38, ts2saxViaWindow, NONE reduction)
+# SAX words that jmotif-sax (jMotif/SAX#45, merged as e66ecee; ts2saxViaWindow, NONE reduction)
 # gives on windows whose SD is below the 0.01 threshold. saxpy gave other words on each of
 # these before it returned zeros there (PY-26, CONF-25, SAX-26).
 _JAVA_FLAT_WORDS = [

@@ -322,7 +322,7 @@ It returns a list of variable-length `RRADiscord` records with start and end pos
 nearest-neighbour distance:
 
     [RRADiscord(rule_id=76, start=1722, end=1870, length=148, nn_distance=0.0557753630924654),
-     RRADiscord(rule_id=35, start=430, end=531, length=101, nn_distance=0.05258209490111305)]
+     RRADiscord(rule_id=35, start=430, end=531, length=101, nn_distance=0.052582094901113034)]
 
 `nn_distance` is computed between z-normalized subsequences, so RRA, like HOT-SAX, compares
 shapes. The rarest-first search abandons candidates early, which makes `nn_distance` an
@@ -420,7 +420,7 @@ port is planned. Use the [Java SAX library](https://github.com/jMotif/SAX) for E
 The lowest-level steps (z-normalization, PAA segment means, Gaussian breakpoints, symbol
 assignment) follow the same rules in saxpy, jmotif-R, and Java:
 
-  * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention;
+  * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention; saxpy and Java compute it with the corrected two-pass formula `(sum(d²) - sum(d)² / n) / n`;
   * univariate z-normalization and PAA use left-to-right **sequential summation**, as jmotif-R (`_paa2`, `_znorm`) and Java (`TSProcessor.paa`, `TSProcessor.znorm`) do, rather than NumPy pairwise reductions, so a PAA segment mean near zero gets the same symbol in every implementation;
   * PAA uses **fractional** segment boundaries (a sample straddling a segment edge is split by overlap);
   * a value exactly on a breakpoint maps to the symbol **above** the cut;

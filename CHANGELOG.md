@@ -16,19 +16,40 @@ All notable changes to saxpy are documented here. This project adheres to
   middle letter (the letter above 0 for an even alphabet). A NaN standard deviation, from a
   NaN or infinite value, also counts as below the threshold, as in jmotif-sax, so those
   windows get the middle letter instead of the top letter (NaN) or a mix (Inf).
-  - SAX words now equal jmotif-sax's (jMotif/SAX#45, c726d38) on 4,797 flat, near-flat,
-    NaN and Inf windows in 45 settings; before, 897 of them differed. The jmotif-conformance
-    case `sax_via_window_flat` now gives Java's words (window 6 changes from `bcc` to `ccc`).
-  - Results change on series with flat stretches. A flat window is at distance √w from every
-    other window, so discords near flat stretches often tie at √w and are taken at the lowest
-    index. On 60 seeded random walks (n = 300) with a constant and a near-flat stretch, at
-    (w, paa, a) = (30, 4, 4) and (20, 5, 6), the discord positions change in 48 of 120
-    brute-force and HOT-SAX runs and in 51, 55 and 38 of 120 RRA runs (`"none"`, `"exact"`,
-    `"mindist"`); only the distances change in another 18, 18, 5, 13 and 3. On the same walks
-    without the stretches nothing changes, nor do the README examples or the ecg0606, rw300,
-    CBF and Gun_Point conformance results. One existing test asserted the old behaviour
-    (`test_znorm`, threshold 0.5) and now expects zeros.
-  - `sax_via_window` with `win_size == 1` still skips z-normalization, unlike jmotif-sax.
+- **z-normalization uses jmotif-sax's arithmetic** — since 2.0.0 the standard deviation was
+  `sqrt(sum(d**2) / n)` with `d = x - mean`, compared as `var >= threshold**2`, and RRA computed
+  its own with NumPy reductions. A constant window at a large offset kept the rounding error of
+  the mean as variance: at 8.3e13, 9.3e14 or 6.2e16, ten equal values coded `aaaaa` or `ddddd`
+  instead of `ccccc`. saxpy now computes as jmotif-sax `TSProcessor.znorm` does (jMotif/SAX#45,
+  merged as e66ecee): sequential sums, `var = (sum(d**2) - sum(d)**2 / n) / n` clamped at 0,
+  `sd = sqrt(var)`, zeros unless `sd >= threshold`, else `(x - mean) / sd`. RRA and each
+  dimension of a multi-dimensional window use the same function.
+- **A one-point window gets the middle letter** — since 2.0.0, `sax_via_window` with
+  `win_size == 1` skipped z-normalization in the `"unidim"` and `"independent"` modes and coded
+  the raw value. A one-point window has SD 0, so it now becomes 0 and gets the middle letter, as
+  in jmotif-sax and jmotif-R: `[3, 2, -1, 0.5, 0.2, 2.5]` with a = 4 gives `c` six times, where
+  it gave `d d a c c d`. The `"repeat"` mode keeps its `win_size == 1` skip.
+- What these three change:
+  - SAX words equal jmotif-sax's on 4,797 flat, near-flat, NaN and Inf windows in 45 settings
+    (897 differed before), and on 87,982 windows in 642 further settings; the threshold
+    decision equals Java's on 14,580 windows built around the threshold and at large offsets.
+    The jmotif-conformance case `sax_via_window_flat` now gives Java's words (window 6
+    changes from `bcc` to `ccc`).
+  - Discords change on series with flat stretches. A flat window is the zero vector, at
+    distance about √w from every z-normalized window, so discords near flat stretches are
+    near-ties at √w that rounding decides. On 60 seeded random walks (n = 300) with a constant
+    and a near-flat stretch, at (w, paa, a) = (30, 4, 4) and (20, 5, 6), the discord positions
+    change in 53 of 120 brute-force and HOT-SAX runs and in 48, 55 and 38 of 120 RRA runs
+    (`"none"`, `"exact"`, `"mindist"`); only the distances change in another 17, 17, 5, 13
+    and 3. On 144 plateau runs of jmotif-sax brute force and HOT-SAX, saxpy picks another
+    window in 26, each a near-tie within a few ulps of √w.
+  - Elsewhere distances can move in the last bit (division by the SD instead of
+    multiplication by its inverse): the rw300 seed 23 and 64 conformance discords keep their
+    positions. The same walks without flat stretches, the ecg0606 SAX words and discords, the
+    CBF and Gun_Point results and the README examples do not change, except the last digits
+    of one RRA distance in §6.0.
+  - Tests that asserted the old behaviour now assert the new one: `test_znorm` (threshold
+    0.5) and the two `win_size == 1` tests in `test_sax_window.py`.
 
 ### Fixed
 - **RRA compares zero-coverage runs at their own spans** — since 2.0.0, RRA stored each

@@ -111,8 +111,11 @@ def test_discords_compare_flat_windows_as_zeros():
     """Brute force and HOT-SAX see two near-flat plateaus as zero vectors.
 
     Every window inside either plateau then matches another at distance 0, and a window
-    that straddles the step is a unit-variance vector at distance sqrt(w) from them. Before
-    the fix the noise was centred, not zeroed, and the top discord was (34, 3.16214).
+    that straddles the step is at distance about sqrt(w) from them. The straddling
+    windows are near-ties that rounding decides; jmotif-sax (SAX#45, e66ecee) brute
+    force and HOT-SAX give 32 at 3.16227766016838 on this series, and so does saxpy with
+    the same arithmetic. Before the fix the noise was centred, not zeroed, and the top
+    discord was (34, 3.16214).
     """
     from saxpy.discord import find_discords_brute_force
     from saxpy.hotsax import find_discords_hotsax
@@ -125,5 +128,23 @@ def test_discords_compare_flat_windows_as_zeros():
         find_discords_brute_force(series, 10, 1)[0],
         find_discords_hotsax(series, 10, 1, 4, 4, random_state=0)[0],
     ):
-        assert pos == 31
-        assert dist == pytest.approx(np.sqrt(10), abs=1e-12)
+        assert pos == 32
+        assert dist == pytest.approx(3.16227766016838, abs=1e-12)
+
+
+@pytest.mark.parametrize("level", [83137397619541.31, 925018218870561.9, 6.1746800769073016e16])
+def test_znorm_constant_at_large_offset_is_zeros(level):
+    """The corrected two-pass SD (as in jmotif-sax) is 0 for a constant window at any
+    offset. With sum(d**2) / n alone the rounding error of the mean left an SD above the
+    threshold, and these windows coded 'aaaaa' or 'ddddd' instead of 'ccccc'."""
+    from saxpy.sax import sax_by_chunking
+
+    assert np.array_equal(znorm.znorm([level] * 10, 0.01), np.zeros(10))
+    assert sax_by_chunking([level] * 10, 5, 4, 0.01) == "ccccc"
+
+
+@pytest.mark.parametrize("window, threshold", [([-0.01, 0.01], 0.01), ([2.5, 3.5], 0.5)])
+def test_znorm_sd_equal_to_threshold_is_scaled(window, threshold):
+    """The test is sd >= threshold: a window whose SD is exactly the threshold is
+    scaled, not zeroed."""
+    assert np.array_equal(znorm.znorm(window, threshold), np.array([-1.0, 1.0]))
