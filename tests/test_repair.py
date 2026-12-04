@@ -1,15 +1,17 @@
 """Testing the RePair grammar inference implementation.
 
-Validated against golden output captured from the sibling jMotif C++/R project.
-Because RePair's tie-resolution among equal-frequency digrams is not portable
-across implementations (it depends on hash iteration order), the tests assert
-numbering-INDEPENDENT invariants -- decompression round-trip, the RePair
-termination guarantee (no repeated digram in R0), and structure on tie-free
-inputs -- rather than exact rule-id equality.
+saxpy substitutes a digram's occurrences left to right and breaks frequency ties on
+the first (leftmost) occurrence. Java GI substitutes left to right too, but breaks
+ties in hash order, and so does jmotif-R, so exact grammars are compared with Java
+only on inputs where no tie arises; elsewhere the tests check invariants
+(decompression round-trip, no repeated digram in R0) and a naive reference.
 """
 
 import os
+import random
+from collections import defaultdict
 
+import numpy as np
 import pytest
 
 from saxpy.repair import RepairRule, str_to_repair_grammar
@@ -155,3 +157,172 @@ def test_empty_input():
 def test_non_string_input_raises():
     with pytest.raises(TypeError):
         str_to_repair_grammar(["a", "b"])
+
+
+# Left-to-right substitution (GI-26) and first-occurrence ties (GI-24). Before this
+# change saxpy substituted right to left, so in an odd run it kept the last pair
+# ('a a a' -> 'a R1') where Java GI keeps the first ('R1 a').
+
+
+def _rules(grammar):
+    return {
+        rid: (r.expanded_rule_string, sorted(r.occurrences)) for rid, r in grammar.items() if rid
+    }
+
+
+@pytest.mark.parametrize(
+    "text, r0, rules",
+    [
+        ("a a a", "R1 a", {1: ("a a", [0])}),
+        ("a a a a", "R1 R1", {1: ("a a", [0, 2])}),
+        ("a a a a a", "R1 R1 a", {1: ("a a", [0, 2])}),
+        ("a b a b a b", "R2 R1", {1: ("a b", [0, 2, 4]), 2: ("a b a b", [0])}),
+        (
+            "c a a a b c a a a b",
+            "R4 R4",
+            {
+                1: ("a a", [1, 6]),
+                2: ("c a a", [0, 5]),
+                3: ("c a a a", [0, 5]),
+                4: ("c a a a b", [0, 5]),
+            },
+        ),
+    ],
+)
+def test_overlapping_runs_substitute_left_to_right(text, r0, rules):
+    """Java GI NewRepair gives these grammars (R0, expansions, occurrences)."""
+    grammar = str_to_repair_grammar(text)
+    assert grammar[0].rule_string == r0
+    assert _rules(grammar) == rules
+    # occurrences are recorded in substitution order, which is now left to right
+    for rid, rule in grammar.items():
+        if rid:
+            assert rule.occurrences == sorted(rule.occurrences)
+
+
+# Inputs on which no frequency tie arises, with the grammar Java GI (676fe03,
+# RePairFactory.buildGrammar) builds for each: R0 and, per rule, the expansion and the
+# sorted occurrences. saxpy before this change matched Java on none of these four.
+_JAVA_GI_TIE_FREE = [
+    (
+        "b b b b b c a a a a a c a a e a a a a a a e",
+        "R2 R2 b c R3 a c R4 R3 R4",
+        "1|a a|6,8,12,15,17,19;2|b b|0,2;3|a a a a|6,15;4|a a e|12,19",
+    ),
+    (
+        "a a a a c a a a a a a h a a a e b b b b b b h",
+        "R3 c R3 R1 h R1 a e R4 R2 h",
+        "1|a a|0,2,5,7,9,12;2|b b|16,18,20;3|a a a a|0,5;4|b b b b|16",
+    ),
+    (
+        "b b b b b e a a a c b c a a a a a a g a a a a a d b d",
+        "R2 R2 b e R1 a c b c R3 R1 g R3 a d b d",
+        "1|a a|6,12,14,16,19,21;2|b b|0,2;3|a a a a|12,19",
+    ),
+    (
+        "b b b b d b b b g a a a a d b b b b b b e a a a f",
+        "R3 d R1 b g R2 R2 d R3 R1 e R2 a f",
+        "1|b b|0,2,5,14,16,18;2|a a|9,11,21;3|b b b b|0,14",
+    ),
+]
+
+
+@pytest.mark.parametrize("text, r0, java_rules", _JAVA_GI_TIE_FREE)
+def test_grammar_equals_java_gi_without_ties(text, r0, java_rules):
+    grammar = str_to_repair_grammar(text)
+    assert grammar[0].rule_string == r0
+    expected = {}
+    for item in java_rules.split(";"):
+        rid, expansion, occ = item.split("|")
+        expected[int(rid)] = (expansion, [int(x) for x in occ.split(",")])
+    assert _rules(grammar) == expected
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        # 'a b' (first at 0) and 'b c' (first at 1) tie at 2; saxpy took 'b c' before
+        ("a b c a b c", {1: ("a b", [0, 3]), 2: ("a b c", [0, 3])}),
+        # once 'a a' is taken, 'x b' (first at 5) and 'b c' (first at 6) tie at 3
+        ("a a a a a x b c x b c x b c", {1: ("a a", [0, 2]), 2: ("x b", [5, 8, 11])}),
+    ],
+)
+def test_frequency_ties_break_on_first_occurrence(text, expected):
+    rules = _rules(str_to_repair_grammar(text))
+    assert {rid: rules[rid] for rid in expected} == expected
+
+
+def test_rw300_seed152_tie_takes_first_occurrence():
+    """jmotif-conformance rra_rw300_seed152_exact_tail (w 30, paa 4, a 4, EXACT).
+
+    'abcd accd' and 'aacd abcd' tie at frequency 4 and overlap at token 92.
+    'abcd accd' occurs first (token 38; 'aacd abcd' first at 42), so it becomes R1, as
+    in jmotif-R. saxpy took 'aacd abcd' before, as GrammarViz does.
+    """
+    from saxpy.sax import sax_via_window
+
+    ts = np.random.default_rng(152).standard_normal(300).cumsum()
+    sax = sax_via_window(ts, 30, 4, 4, nr_strategy="exact", znorm_threshold=0.01)
+    by_index = {i: w for w, idx in sax.items() for i in idx}
+    grammar = str_to_repair_grammar(" ".join(by_index[i] for i in sorted(by_index)))
+    assert _rules(grammar)[1] == ("abcd accd", [38, 66, 68, 92])
+    later = [r for rid, r in _rules(grammar).items() if r[0] == "aacd abcd"]
+    assert later == [("aacd abcd", [42, 44, 71])]
+
+
+def _reference_repair(text):
+    """Naive RePair: count every adjacent pair (overlaps included, as Java GI does), take
+    the most frequent, ties on the leftmost occurrence, and substitute left to right."""
+    seq = [(t, i) for i, t in enumerate(text.split(" "))]
+    expansions, rules = {}, {}
+    while True:
+        where = defaultdict(list)
+        for j in range(len(seq) - 1):
+            where[(seq[j][0], seq[j + 1][0])].append(j)
+        candidates = [(-len(v), v[0], d) for d, v in where.items() if len(v) > 1]
+        if not candidates:
+            break
+        _, _, digram = min(candidates)
+        rid = len(rules) + 1
+        name = f"R{rid}"
+        expansions[name] = " ".join(expansions.get(t, t) for t in digram)
+        occ, out, j = [], [], 0
+        while j < len(seq):
+            if j + 1 < len(seq) and (seq[j][0], seq[j + 1][0]) == digram:
+                out.append((name, seq[j][1]))
+                occ.append(seq[j][1])
+                j += 2
+            else:
+                out.append(seq[j])
+                j += 1
+        seq = out
+        rules[rid] = (expansions[name], occ)
+    return " ".join(t for t, _ in seq), rules
+
+
+def _random_inputs():
+    rng = random.Random(4242)
+    for k in range(200):
+        alphabet = "abcdef"[: rng.randint(2, 6)]
+        tokens = [rng.choice(alphabet) for _ in range(rng.randint(2, 80))]
+        if k % 4 == 0:  # plant runs of one token
+            at = rng.randrange(len(tokens))
+            tokens[at:at] = [tokens[at]] * rng.randint(2, 9)
+        yield " ".join(tokens)
+
+
+def test_grammar_matches_reference_and_expands_back():
+    """On 200 random strings the grammar equals the naive reference, R0 expands back to
+    the input, and every rule's expansion is the input at each of its occurrences."""
+    with open(GOLDEN_SAX) as f:
+        inputs = [*_random_inputs(), f.read().strip()]
+    for text in inputs:
+        grammar = str_to_repair_grammar(text)
+        assert (grammar[0].rule_string, _rules(grammar)) == _reference_repair(text)
+        assert _decompress(grammar) == text
+        tokens = text.split(" ")
+        for rid, rule in grammar.items():
+            if rid:
+                width = rule.expanded_rule_string.count(" ") + 1
+                for occ in rule.occurrences:
+                    assert " ".join(tokens[occ : occ + width]) == rule.expanded_rule_string

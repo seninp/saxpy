@@ -5,6 +5,37 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Changed
+- **RePair substitutes left to right and breaks frequency ties on the first occurrence** —
+  saxpy took a digram's occurrences from the right, so an odd run kept the last pair
+  (`a a a` gave `a R1`, R1 at token 1), where Java GI keeps the first (`R1 a`, R1 at 0). This
+  has been so since the first RePair port (2.0.0). When digrams tied for the highest
+  frequency, saxpy took the one queued most recently. It now substitutes left to right, as
+  Java GI `NewRepair` does, and among tied digrams takes the one that occurs first in the
+  current string. This tie rule is the one chosen for all three ports; Java GI and jmotif-R
+  still use hash-table order. The priority queue is now a heap ordered by (frequency, first
+  occurrence) instead of frequency buckets.
+  Overlapping pairs still count towards a digram's frequency, as in Java (`a a a` still makes
+  a rule used once).
+  - On 300 tie-free inputs with 3 or more rules, saxpy now builds Java GI's grammar on all 300
+    (rule numbers, expansions, occurrences); before, on 35. On 300 SAX strings of seeded random
+    walks, 51 meet no tie, and all 51 now match Java (49 before). Of the 249 with ties, 12
+    match; each of the other 237 first differs at a tie where Java takes another digram.
+  - Grammars change on most real SAX strings, and RRA results with them. ecg0606
+    (paa 4, a 4): the top discord moves from [430, 531) to [431, 532) at w = 100, Java's span;
+    at w = 120 it stays [430, 551) and its NN distance goes from 0.048561 to 0.047012; at
+    w = 150 it moves from [1283, 1458) to [2042, 2199) (Java [2042, 2198)); at w = 150, paa 7
+    from [1006, 1175) to [1010, 1175). The README RRA example (paa 3, a 3) now gives [430, 531)
+    first and [311, 418) second, where it gave [1722, 1870) and [430, 531). jmotif-conformance
+    `rra_rw300_seed152_exact_tail` moves from [262, 300) to [268, 300), jmotif-R's span:
+    `abcd accd` (first at token 38) and `aacd abcd` (first at 42) tie at frequency 4, and the
+    first now wins. On 60 seeded random walks (n = 300, seeds 5000–5059; (w, paa, a) =
+    (30, 4, 4), (10, 5, 6), (20, 6, 8); two discords), the discord spans change in 113 of 180
+    runs with `"none"`, 67 with `"exact"` and 20 with `"mindist"`, and only the NN distances in
+    another 14, 15 and 1. Left-to-right substitution alone accounts for 101, 17 and 5 of the
+    span changes. Every Python result in jmotif-conformance keeps its pass or expected-failure
+    status. RePair build time is unchanged (0.18 s for the 35,040-point dutch_power string).
+
 ### Fixed
 - **RRA compares zero-coverage runs at their own spans** — since 2.0.0, RRA stored each
   uncovered run (rule `-1`) as series positions but read it back through the SAX token index.
