@@ -344,6 +344,15 @@ for every setting; only time and memory change.
 checks that each budget finds the same discords:
 
 <!-- span-budget:start -->
+_Generated 2026-12-04 10:47 UTC by `uv run python benchmarks/span_budget.py --data-dir <GI test-data> --update-readme` (saxpy 2.1.0 (7ac831d), Python 3.12.13, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor; win=100, paa=4, alphabet=4, 2 discords, random_state=0, best of 3)._
+
+| `span_cache_mb` | stdb_308 search | dutch_power search |
+|---|---:|---:|
+| 0 (off) | 17.2 s | 176.7 s |
+| 8 | 4.8 s | 173.5 s |
+| 16 | 2.1 s | 170.3 s |
+| 64 | 2.1 s | 41.3 s |
+| 256 (default) | 2.1 s | 24.4 s |
 <!-- span-budget:end -->
 
 The speedup appears once the budget covers about half of the search's working set, so the

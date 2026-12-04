@@ -5,6 +5,17 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Documentation
+- **`span_cache_mb` table (README §6.0)** — re-measured in one run by the new
+  `benchmarks/span_budget.py`, which also checks that every budget finds the same discords and
+  can rewrite the table (`--update-readme`). The old "0 (off)" row came from an earlier
+  measurement (220 s on dutch_power; 176.7 s in the same run as the other rows).
+- **Benchmark scripts published** — `benchmarks/discord_bench.py` and `benchmarks/span_budget.py`
+  are now in the repository, so the README's performance tables can be regenerated. The PyPI
+  sdist still leaves `benchmarks/` out.
+- **README snippets run on their own** — four snippets needed names from earlier blocks; each
+  now has its own imports and data loading.
+
 ## [2.1.0] — 2026-12-03
 
 ### Performance
