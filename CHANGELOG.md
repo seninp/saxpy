@@ -5,6 +5,31 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Changed
+- **A window below the z-normalization threshold becomes zeros** — since 2019 (4e566ef),
+  `znorm` returned the window minus its mean, unscaled, when its standard deviation was below
+  `znorm_threshold`, and RRA's span normalization did the same. Flat and near-flat windows then
+  took their letters from the sign of rounding error or noise: a constant 7.7 gave `bbbb`
+  (a = 4), and 5 + 1e-4 noise gave 14 different words over 51 windows. jmotif-sax returns
+  zeros, and saxpy now does too, in `znorm` (1-D and per dimension), `sax_by_chunking`,
+  `sax_via_window` (all `sax_type`s), HOT-SAX, brute force and RRA. Such a window gets the
+  middle letter (the letter above 0 for an even alphabet). A NaN standard deviation, from a
+  NaN or infinite value, also counts as below the threshold, as in jmotif-sax, so those
+  windows get the middle letter instead of the top letter (NaN) or a mix (Inf).
+  - SAX words now equal jmotif-sax's (jMotif/SAX#45, c726d38) on 4,797 flat, near-flat,
+    NaN and Inf windows in 45 settings; before, 897 of them differed. The jmotif-conformance
+    case `sax_via_window_flat` now gives Java's words (window 6 changes from `bcc` to `ccc`).
+  - Results change on series with flat stretches. A flat window is at distance √w from every
+    other window, so discords near flat stretches often tie at √w and are taken at the lowest
+    index. On 60 seeded random walks (n = 300) with a constant and a near-flat stretch, at
+    (w, paa, a) = (30, 4, 4) and (20, 5, 6), the discord positions change in 48 of 120
+    brute-force and HOT-SAX runs and in 51, 55 and 38 of 120 RRA runs (`"none"`, `"exact"`,
+    `"mindist"`); only the distances change in another 18, 18, 5, 13 and 3. On the same walks
+    without the stretches nothing changes, nor do the README examples or the ecg0606, rw300,
+    CBF and Gun_Point conformance results. One existing test asserted the old behaviour
+    (`test_znorm`, threshold 0.5) and now expects zeros.
+  - `sax_via_window` with `win_size == 1` still skips z-normalization, unlike jmotif-sax.
+
 ### Fixed
 - **RRA compares zero-coverage runs at their own spans** — since 2.0.0, RRA stored each
   uncovered run (rule `-1`) as series positions but read it back through the SAX token index.

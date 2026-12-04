@@ -16,13 +16,10 @@ def test_znorm():
     assert pytest.approx(1.0, 0.000001) == std(znorm.znorm(x_scaled, z_thrsh))
     assert pytest.approx(0.0, 0.000001) == mean(znorm.znorm(x_scaled, z_thrsh))
 
-    # test std and mean wouldnt change on hi threshold
+    # below a high threshold the series becomes zeros (jmotif-sax convention)
     ts = array([-0.1, -0.2, 0.2, 0.1])
     z_thrsh = 0.5
-    ts_mean = mean(ts)
-    ts_sd = std(ts)
-    assert ts_mean == mean(znorm.znorm(ts, z_thrsh))
-    assert ts_sd == std(znorm.znorm(ts, z_thrsh))
+    assert np.array_equal(znorm.znorm(ts, z_thrsh), np.zeros(4))
 
 
 def test_znorm_column_vector():
@@ -35,3 +32,98 @@ def test_znorm_column_vector():
     col = znorm.znorm(array([[1.0], [2.0], [3.0]]))
     assert col.shape == (3, 1)
     assert np.allclose(col.ravel(), znorm.znorm(array([1.0, 2.0, 3.0])))
+
+
+# Below the z-normalization threshold saxpy returns zeros, as jmotif-sax
+# TSProcessor.znorm does (PY-26, CONF-25, SAX-26). Until this fix saxpy returned the
+# centred window, so flat windows took letters from the sign of rounding noise.
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        [5.0] * 6,
+        [7.7] * 10,  # centring left -9.8e-15, which a = 4 read as 'b'
+        [1e6] * 10,
+        [0.001 * i for i in range(8)],  # ramp, SD 0.0023
+        list(5 + 0.005 * np.sin(np.arange(100) / 8.0)),  # SD 0.0035
+    ],
+)
+def test_znorm_flat_window_is_zeros(window):
+    out = znorm.znorm(window, 0.01)
+    assert out.dtype == float
+    assert np.array_equal(out, np.zeros(len(window)))
+
+
+@pytest.mark.parametrize("alphabet, letter", [(3, "b"), (4, "c"), (5, "c"), (8, "e")])
+def test_flat_window_gets_middle_letter(alphabet, letter):
+    """Zero lies on the middle cut for an even alphabet and maps to the letter above it."""
+    from saxpy.sax import sax_by_chunking
+
+    for window in ([7.7] * 8, [0.001 * i for i in range(8)]):
+        assert sax_by_chunking(window, 4, alphabet, 0.01) == letter * 4
+
+
+def test_znorm_just_above_threshold_is_unchanged():
+    """A window whose SD is just above the threshold is scaled as before."""
+    k = np.arange(10, dtype=float)
+    window = 3.0 + k * (0.0101 / np.std(k))
+    out = znorm.znorm(window, 0.01)
+    assert pytest.approx(0.0, abs=1e-12) == mean(out)
+    assert pytest.approx(1.0, rel=1e-9) == std(out)
+    assert np.allclose(out, (window - window.mean()) / window.std(), rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        [1.0, np.nan, 2.0],
+        [np.nan] * 4,
+        [1.0, np.inf, 2.0],
+        [-np.inf, 1.0, 2.0],
+        [np.inf, np.inf],
+        [-np.inf, np.inf, 0.0],
+    ],
+)
+def test_znorm_nan_or_inf_window_is_zeros(window):
+    """A NaN SD counts as below the threshold, as in jmotif-sax (!(sd >= t))."""
+    assert np.array_equal(znorm.znorm(window, 0.01), np.zeros(len(window)))
+
+
+def test_znorm_multidim_flat_and_nan_columns_are_zeros():
+    x = np.column_stack([[1.0, 2.0, 3.0, 4.0], [5.0] * 4, [1.0, np.nan, 2.0, 3.0]])
+    out = znorm.znorm(x, 0.01)
+    assert np.allclose(out[:, 0], znorm.znorm(x[:, 0]))
+    assert np.array_equal(out[:, 1:], np.zeros((4, 2)))
+
+
+def test_rra_span_znorm_flat_is_zeros():
+    """RRA's own z-normalization follows the same rule, at full length and after PAA."""
+    from saxpy.rra import _fast_znorm, _span_znorm
+
+    series = np.array([7.7] * 20 + [np.nan] * 5)
+    assert np.array_equal(_fast_znorm(series[:20], 0.01), np.zeros(20))
+    assert np.array_equal(_span_znorm(series, 0, 20, 8, 0.01, None), np.zeros(8))
+    assert np.array_equal(_fast_znorm(series[15:], 0.01), np.zeros(10))
+
+
+def test_discords_compare_flat_windows_as_zeros():
+    """Brute force and HOT-SAX see two near-flat plateaus as zero vectors.
+
+    Every window inside either plateau then matches another at distance 0, and a window
+    that straddles the step is a unit-variance vector at distance sqrt(w) from them. Before
+    the fix the noise was centred, not zeroed, and the top discord was (34, 3.16214).
+    """
+    from saxpy.discord import find_discords_brute_force
+    from saxpy.hotsax import find_discords_hotsax
+
+    rng = np.random.default_rng(777)
+    series = np.concatenate(
+        [5 + 1e-4 * rng.standard_normal(40), 2 + 1e-4 * rng.standard_normal(40)]
+    )
+    for pos, dist in (
+        find_discords_brute_force(series, 10, 1)[0],
+        find_discords_hotsax(series, 10, 1, 4, 4, random_state=0)[0],
+    ):
+        assert pos == 31
+        assert dist == pytest.approx(np.sqrt(10), abs=1e-12)

@@ -66,9 +66,9 @@ def _fast_znorm(x, znorm_threshold):
     :func:`saxpy.znorm.znorm` on a 1-D array but without its shape/multidim
     bookkeeping.
 
-    Centers the series, and scales by the *population* standard deviation only
-    when the variance is at or above ``znorm_threshold**2`` (matching znorm's
-    "center but don't amplify flat/noise segments" behavior). RRA evaluates this
+    Centers the series and scales it by the *population* standard deviation when
+    the variance is at or above ``znorm_threshold**2``; otherwise (a flat span, or
+    a NaN variance) it returns zeros, as :func:`saxpy.znorm.znorm` does. RRA evaluates this
     on the order of N^2 times, each on a short (~window-length) array, so the
     per-call overhead of the general ``znorm`` (np.array/np.cov/np.var +
     assertions) dominated runtime -- this avoids it.
@@ -76,9 +76,9 @@ def _fast_znorm(x, znorm_threshold):
     x = np.asarray(x, dtype=float)
     xc = x - x.mean()
     var = np.dot(xc, xc) / len(xc)  # population variance (== np.var, ddof=0)
-    if var >= znorm_threshold * znorm_threshold:
-        xc = xc / np.sqrt(var)
-    return xc
+    if not (var >= znorm_threshold * znorm_threshold):
+        return np.zeros(len(xc), dtype=float)
+    return xc / np.sqrt(var)
 
 
 DEFAULT_SPAN_CACHE_MB = 256
@@ -395,7 +395,7 @@ def find_discords_rra(
     # Skip DEGENERATE runs shorter than paa_size: a length-1 (or sub-segment)
     # uncovered stretch is not a discoverable variable-length subsequence, and it
     # is numerically pathological -- comparing any span to a length-1 interval
-    # PAA-reduces both to a single point, which _fast_znorm mean-centers to 0,
+    # PAA-reduces both to a single point, which _fast_znorm maps to 0,
     # making the distance 0 to *everything*. Such an interval otherwise becomes a
     # spurious nn=0 "discord" and (because it poisons the best-so-far distance to
     # ~0) defeats the early-abandon, inflating the distance-call count by ~20x.

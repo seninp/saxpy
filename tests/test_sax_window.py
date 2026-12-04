@@ -169,3 +169,49 @@ def test_ecg0606_window_87_matches_r_java():
     sax = sax_via_window(series, win_size=100, paa_size=4, alphabet_size=4, nr_strategy="none")
     pos_to_word = {p: w for w, positions in sax.items() for p in positions}
     assert pos_to_word[87] == "bdab"
+
+
+# SAX words that jmotif-sax (jMotif/SAX#45 head c726d38, ts2saxViaWindow, NONE reduction)
+# gives on windows whose SD is below the 0.01 threshold. saxpy gave other words on each of
+# these before it returned zeros there (PY-26, CONF-25, SAX-26).
+_JAVA_FLAT_WORDS = [
+    # jmotif-conformance case sax_via_window_flat: window 0 constant, window 6 a ramp
+    (
+        [5.0] * 6 + [0.001 * i for i in range(6)],
+        6,
+        3,
+        4,
+        "0:ccc 1:cca 2:dda 3:dba 4:daa 5:dbb 6:ccc",
+    ),
+    ([7.7] * 40, 10, 4, 4, " ".join(f"{i}:cccc" for i in range(31))),
+    ([7.7] * 40, 10, 5, 6, " ".join(f"{i}:ddddd" for i in range(31))),
+    ([0.001 * i for i in range(8)], 8, 4, 4, "0:cccc"),
+]
+
+
+@pytest.mark.parametrize("series, win, paa, alphabet, java", _JAVA_FLAT_WORDS)
+def test_flat_window_words_match_java(series, win, paa, alphabet, java):
+    sax = sax_via_window(np.array(series), win, paa, alphabet, None, 0.01)
+    by_index = {i: w for w, idx in sax.items() for i in idx}
+    assert " ".join(f"{i}:{by_index[i]}" for i in sorted(by_index)) == java
+
+
+@pytest.mark.parametrize("paa, alphabet, letter", [(4, 4, "c"), (5, 8, "e"), (4, 3, "b")])
+def test_near_flat_noise_words_match_java(paa, alphabet, letter):
+    """5 + 1e-4 * N(0, 1): Java gives the middle letter in all 51 windows; saxpy gave 14
+    distinct words for paa 4, a 4."""
+    rng = np.random.default_rng(777)
+    series = 5 + 1e-4 * rng.standard_normal(60)
+    sax = sax_via_window(series, 10, paa, alphabet, None, 0.01)
+    assert dict(sax) == {letter * paa: list(range(51))}
+
+
+def test_nan_and_inf_windows_match_java():
+    """A window holding NaN or Inf has a NaN SD, so it z-normalizes to zeros and takes the
+    middle letter, as in Java; saxpy gave 'dddd' (NaN) and 'aaad' (Inf) before."""
+    base = np.sin(np.arange(60) / 4.0)
+    for bad in (np.nan, np.inf, -np.inf):
+        series = base.copy()
+        series[30] = bad
+        sax = sax_via_window(series, 10, 4, 4, None, 0.01)
+        assert sorted(sax["cccc"]) == list(range(21, 31))

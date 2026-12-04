@@ -426,6 +426,11 @@ assignment) follow the same rules in saxpy, jmotif-R, and Java:
   * a value exactly on a breakpoint maps to the symbol **above** the cut;
   * distance-based discord search compares **z-normalized** subsequences; HOT-SAX and brute force break distance ties on the lowest index.
 
+One rule differs. A window whose standard deviation is below `znorm_threshold`, or is NaN,
+z-normalizes to zeros in saxpy and Java, so it gets the middle letter (for an even alphabet,
+the letter above 0). jmotif-R 1.3.3 keeps the window's raw values, so its words differ on flat
+windows.
+
 Higher layers can differ in detail. RePair may assign different rule ids or counts when
 digram frequencies tie (§5.0). RRA `nn_distance` depends on the search order (§6.0). Java
 `NewRepair` can shift a variable-length RRA span by one index relative to saxpy and R while
