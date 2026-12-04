@@ -3,6 +3,7 @@
 import random
 
 import numpy as np
+import pytest
 
 import saxpy.hotsax as hotsax
 from saxpy.discord import find_discords_brute_force
@@ -116,3 +117,41 @@ def test_hotsax_distances_are_plain_floats():
     dd = np.genfromtxt("data/ecg0606_1.csv", delimiter=",")
     discords = find_discords_hotsax(dd, num_discords=4)
     assert all(type(d) is float for _, d in discords)
+
+
+def _naive_discords(series, win_size, num_discords, znorm_threshold=0.01):
+    """Exhaustive discord search: every window against every non-overlapping window,
+    Euclidean distance over the whole (win_size, dims) z-normalized window."""
+    from saxpy.znorm import znorm
+
+    zn = [
+        znorm(series[i : i + win_size], znorm_threshold) for i in range(len(series) - win_size + 1)
+    ]
+    nn = [
+        min(
+            float(np.sqrt(np.sum((zn[i] - zn[j]) ** 2)))
+            for j in range(len(zn))
+            if abs(i - j) >= win_size
+        )
+        for i in range(len(zn))
+    ]
+    excluded, found = set(), []
+    while len(found) < num_discords:
+        best = max((i for i in range(len(zn)) if i not in excluded), key=lambda i: (nn[i], -i))
+        found.append((best, nn[best]))
+        excluded.update(range(max(0, best - win_size + 1), best + win_size))
+    return found
+
+
+def test_hotsax_multidimensional_matches_naive_search():
+    """2-D input: the NN distance spans both dimensions. Since 2.1.0 the blocked random
+    scan summed over time only and kept the smaller single-dimension distance."""
+    x = np.cumsum(np.random.default_rng(4242).standard_normal((150, 2)), axis=0)
+    expected = _naive_discords(x, 20, 2)
+    for sax_type in ("independent", "repeat"):
+        for random_state in (0, 1):
+            found = find_discords_hotsax(
+                x, 20, 2, 4, 4, sax_type=sax_type, random_state=random_state
+            )
+            assert [p for p, _ in found] == [p for p, _ in expected]
+            assert [d for _, d in found] == pytest.approx([d for _, d in expected], rel=1e-12)

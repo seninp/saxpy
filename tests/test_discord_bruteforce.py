@@ -3,6 +3,7 @@
 import random
 
 import numpy as np
+import pytest
 
 from saxpy.discord import find_discords_brute_force
 
@@ -101,3 +102,26 @@ def test_no_infinite_distance_discords():
     series = np.random.RandomState(3).randn(50)
     discords = find_discords_brute_force(series, win_size=30, num_discords=1)
     assert discords == []
+
+
+def test_brute_force_multidimensional_matches_naive_search():
+    """2-D input: the NN distance spans both dimensions. Since 2.0.0 the vectorized
+    search summed over time only and kept the smallest single-dimension distance."""
+    from saxpy.znorm import znorm
+
+    x = np.cumsum(np.random.default_rng(4242).standard_normal((150, 2)), axis=0)
+    w = 20
+    zn = [znorm(x[i : i + w], 0.01) for i in range(len(x) - w + 1)]
+    nn = [
+        min(float(np.sqrt(np.sum((zn[i] - zn[j]) ** 2))) for j in range(len(zn)) if abs(i - j) >= w)
+        for i in range(len(zn))
+    ]
+    excluded, expected = set(), []
+    for _ in range(2):
+        best = max((i for i in range(len(zn)) if i not in excluded), key=lambda i: (nn[i], -i))
+        expected.append((best, nn[best]))
+        excluded.update(range(max(0, best - w + 1), best + w))
+
+    found = find_discords_brute_force(x, w, num_discords=2)
+    assert [p for p, _ in found] == [p for p, _ in expected]
+    assert [d for _, d in found] == pytest.approx([d for _, d in expected], rel=1e-12)

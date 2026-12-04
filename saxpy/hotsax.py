@@ -188,7 +188,10 @@ def find_best_discord_hotsax(
                 start, block = 0, 16
                 while start < len(order):
                     idx = order[start : start + block]
-                    dists = np.sqrt(np.sum((znorms[idx] - cur_seq) ** 2, axis=1))
+                    # flatten each window first: multi-dimensional windows are
+                    # (win_size, dims), and the distance spans every dimension
+                    sq = ((znorms[idx] - cur_seq) ** 2).reshape(len(idx), -1)
+                    dists = np.sqrt(np.sum(sq, axis=1))
                     below = np.flatnonzero(dists < best_so_far_distance)
                     if below.size:
                         examined = int(below[0]) + 1
