@@ -131,6 +131,7 @@ The leading `-inf` is the lower sentinel, so the array has `alphabet_size` entri
 `ts_to_string` converts a z-normalized series to letters:
 
     import numpy as np
+    from saxpy.alphabet import cuts_for_asize
     from saxpy.znorm import znorm
     from saxpy.sax import ts_to_string
 
@@ -164,6 +165,7 @@ which produces:
 `sax_by_chunking(series, paa_size, alphabet_size=3, znorm_threshold=0.01)` z-normalizes,
 PAA-reduces, and discretizes in one call:
 
+    import numpy as np
     from saxpy.sax import sax_by_chunking
 
     sax_by_chunking(np.array([-2., 0, 2, 0, -1, 1, 3, 1, 0]), paa_size=3, alphabet_size=3)
@@ -273,8 +275,11 @@ the z-normalization threshold, the SAX type, and a seed:
 To verify discords or measure the HOT-SAX speed-up, saxpy also has a reference O(n²)
 brute-force search, `find_discords_brute_force(series, win_size, num_discords=2, znorm_threshold=0.01, random_state=None)`:
 
+    import numpy as np
+    from saxpy import ecg0606_path
     from saxpy.discord import find_discords_brute_force
 
+    dd = np.genfromtxt(ecg0606_path(), delimiter=",")
     find_discords_brute_force(dd[100:500], 100, 2)
     # [(73, 6.198555329625451), (219, 5.563692399101613)]
 
@@ -334,16 +339,12 @@ cap is a ceiling, not an allocation: the cache grows only to what the search nee
 2.5–3 KiB per series point (12.8 MiB for stdb_308 at n = 5,400, 104 MiB for dutch_power at
 n = 35,040). When the cap is reached, stored spans are still reused and new ones are computed
 on every call. `0` disables the cache and `None` removes the cap. The results are identical
-for every setting; only time and memory change (single runs; the "off" row is the
-master-era search time from the performance tables):
+for every setting; only time and memory change.
+[`benchmarks/span_budget.py`](benchmarks/span_budget.py) measures every row in one run and
+checks that each budget finds the same discords:
 
-| `span_cache_mb` | stdb_308 search | dutch_power search |
-|---|---:|---:|
-| 0 (off) | 18.2 s | 220 s |
-| 8 | 5.6 s | — |
-| 16 | 2.6 s | 183 s |
-| 64 | 2.6 s | 48.5 s |
-| 256 (default) | 2.6 s | 29.7 s |
+<!-- span-budget:start -->
+<!-- span-budget:end -->
 
 The speedup appears once the budget covers about half of the search's working set, so the
 default gives full speed up to roughly 85,000 points. For longer series, raise the cap if
@@ -381,11 +382,13 @@ single series and returns the predicted label, or `None` when every class ties.
 The window, PAA, and alphabet sizes are the hidden parameters of SAX-VSM. saxpy selects them by
 minimizing the leave-out cross-validation error on the training set with the DIRECT global
 optimizer (`scipy.optimize.direct`), the same recipe as the Java DiRect sampler and the
-jmotif-R README. Continuing from §7.0:
+jmotif-R README. On the same CBF training set as §7.0:
 
     import numpy as np
+    from saxpy.saxvsm import load_ucr_data
     from saxpy.saxvsm_optimize import optimize_parameters
 
+    train = load_ucr_data("resources/data/cbf/CBF_TRAIN")
     X = np.array([s for series in train.values() for s in series])
     y = np.array([lbl for lbl, series in train.items() for _ in series])
 
