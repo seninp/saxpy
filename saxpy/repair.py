@@ -102,10 +102,16 @@ class _PriorityQueue:
 
     ``first_position(digram)`` returns the digram's leftmost occurrence in the current
     work string. A heap holds ``(-freq, first_position, digram)`` entries; a frequency
-    change pushes a new entry, and :meth:`dequeue` skips entries that no longer match
-    the digram's frequency or first position. Two digrams cannot share a first
-    position, so the order is total. Digrams dropping below frequency 2 are evicted:
-    a digram occurring once cannot found a rule.
+    change pushes a new entry, and :meth:`dequeue` skips entries whose frequency is no
+    longer the digram's. Two digrams cannot share a first position, so the order is
+    total. Digrams dropping below frequency 2 are evicted: a digram occurring once
+    cannot found a rule.
+
+    An entry whose frequency still matches also has the current first position. A
+    queued digram's occurrence list changes only by losing an occurrence, and every
+    loss lowers its frequency through :meth:`update_digram_frequency`, which pushes a
+    fresh entry. Positions are appended only to digrams that contain the rule being
+    built; those are new, so they are queued after the round, with a fresh entry.
     """
 
     def __init__(self, first_position):
@@ -125,13 +131,10 @@ class _PriorityQueue:
 
     def dequeue(self):
         while self.heap:
-            neg_freq, pos, digram_string = heapq.heappop(self.heap)
+            neg_freq, _, digram_string = heapq.heappop(self.heap)
             digram = self.nodes.get(digram_string)
             if digram is None or digram.freq != -neg_freq:
                 continue  # stale entry
-            if self.first_position(digram_string) != pos:
-                self._push(digram)
-                continue
             del self.nodes[digram_string]
             return digram
         return None

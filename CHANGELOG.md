@@ -25,7 +25,9 @@ All notable changes to saxpy are documented here. This project adheres to
     (paa 4, a 4): the top discord moves from [430, 531) to [431, 532) at w = 100, Java's span;
     at w = 120 it stays [430, 551) and its NN distance goes from 0.048561 to 0.047012; at
     w = 150 it moves from [1283, 1458) to [2042, 2199) (Java [2042, 2198)); at w = 150, paa 7
-    from [1006, 1175) to [1010, 1175). The README RRA example (paa 3, a 3) now gives [430, 531)
+    from [1006, 1175) to [1010, 1175) (Java [1008, 1175)). At w = 150 the SAX strings equal
+    Java's and the grammars first differ at a frequency tie, which Java breaks in hash order.
+    The README RRA example (paa 3, a 3) now gives [430, 531)
     first and [311, 418) second, where it gave [1722, 1870) and [430, 531). jmotif-conformance
     `rra_rw300_seed152_exact_tail` moves from [262, 300) to [268, 300), jmotif-R's span:
     `abcd accd` (first at token 38) and `aacd abcd` (first at 42) tie at frequency 4, and the
