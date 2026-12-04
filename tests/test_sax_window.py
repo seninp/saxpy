@@ -96,32 +96,22 @@ def test_via_window():
     assert np.array_equal(np.array(bbc), np.array([2]))
 
 
-def test_win_size_one_preserves_information_unidim():
-    """Regression (audit #6): only the 'repeat' branch guarded win_size==1. For
-    'unidim' a length-1 window has zero variance, so znorm collapsed every value
-    to 0 -> the middle letter, mapping the whole series to a single word and
-    destroying all information. With the guard, distinct values now yield
-    distinct letters."""
-    dat = np.array([3.0, -2.0, 7.0, 0.5, -5.0])
-    sax = sax_via_window(dat, win_size=1, paa_size=1, alphabet_size=3, nr_strategy=None)
-
-    # Not collapsed into one bucket, and every window is accounted for.
-    assert len(sax) > 1
-    assert sum(len(v) for v in sax.values()) == len(dat)
-    # Largest value -> top letter, smallest -> bottom letter (sign-preserving).
-    assert 2 in sax["c"]  # value 7.0 is the max -> 'c'
-    assert 4 in sax["a"]  # value -5.0 is the min -> 'a'
+def test_win_size_one_gives_middle_letter_unidim():
+    """A one-point window has SD 0, so it z-normalizes to 0 and gets the middle letter,
+    as in jmotif-sax and jmotif-R. saxpy skipped z-normalization at win_size 1 before
+    and gave 'd d a c c d' here."""
+    dat = np.array([3.0, 2.0, -1.0, 0.5, 0.2, 2.5])
+    sax = sax_via_window(dat, win_size=1, paa_size=1, alphabet_size=4, nr_strategy=None)
+    assert dict(sax) == {"c": list(range(6))}
 
 
-def test_win_size_one_preserves_information_independent():
-    """Regression (audit #6): same collapse affected the 'independent' branch."""
+def test_win_size_one_gives_middle_letter_independent():
+    """The 'independent' mode follows the same rule in each dimension."""
     dat = np.array([[1.0, -2.0], [5.0, 3.0], [-4.0, 8.0]])
     sax = sax_via_window(
         dat, win_size=1, paa_size=1, alphabet_size=3, sax_type="independent", nr_strategy=None
     )
-
-    assert len(sax) > 1
-    assert sum(len(v) for v in sax.values()) == dat.shape[0]
+    assert dict(sax) == {"bb": [0, 1, 2]}
 
 
 def test_repeat_rejects_alphabet_larger_than_samples():
@@ -169,3 +159,49 @@ def test_ecg0606_window_87_matches_r_java():
     sax = sax_via_window(series, win_size=100, paa_size=4, alphabet_size=4, nr_strategy="none")
     pos_to_word = {p: w for w, positions in sax.items() for p in positions}
     assert pos_to_word[87] == "bdab"
+
+
+# SAX words that jmotif-sax (jMotif/SAX#45, merged as e66ecee; ts2saxViaWindow, NONE reduction)
+# gives on windows whose SD is below the 0.01 threshold. saxpy gave other words on each of
+# these before it returned zeros there (PY-26, CONF-25, SAX-26).
+_JAVA_FLAT_WORDS = [
+    # jmotif-conformance case sax_via_window_flat: window 0 constant, window 6 a ramp
+    (
+        [5.0] * 6 + [0.001 * i for i in range(6)],
+        6,
+        3,
+        4,
+        "0:ccc 1:cca 2:dda 3:dba 4:daa 5:dbb 6:ccc",
+    ),
+    ([7.7] * 40, 10, 4, 4, " ".join(f"{i}:cccc" for i in range(31))),
+    ([7.7] * 40, 10, 5, 6, " ".join(f"{i}:ddddd" for i in range(31))),
+    ([0.001 * i for i in range(8)], 8, 4, 4, "0:cccc"),
+]
+
+
+@pytest.mark.parametrize("series, win, paa, alphabet, java", _JAVA_FLAT_WORDS)
+def test_flat_window_words_match_java(series, win, paa, alphabet, java):
+    sax = sax_via_window(np.array(series), win, paa, alphabet, None, 0.01)
+    by_index = {i: w for w, idx in sax.items() for i in idx}
+    assert " ".join(f"{i}:{by_index[i]}" for i in sorted(by_index)) == java
+
+
+@pytest.mark.parametrize("paa, alphabet, letter", [(4, 4, "c"), (5, 8, "e"), (4, 3, "b")])
+def test_near_flat_noise_words_match_java(paa, alphabet, letter):
+    """5 + 1e-4 * N(0, 1): Java gives the middle letter in all 51 windows; saxpy gave 14
+    distinct words for paa 4, a 4."""
+    rng = np.random.default_rng(777)
+    series = 5 + 1e-4 * rng.standard_normal(60)
+    sax = sax_via_window(series, 10, paa, alphabet, None, 0.01)
+    assert dict(sax) == {letter * paa: list(range(51))}
+
+
+def test_nan_and_inf_windows_match_java():
+    """A window holding NaN or Inf has a NaN SD, so it z-normalizes to zeros and takes the
+    middle letter, as in Java; saxpy gave 'dddd' (NaN) and 'aaad' (Inf) before."""
+    base = np.sin(np.arange(60) / 4.0)
+    for bad in (np.nan, np.inf, -np.inf):
+        series = base.copy()
+        series[30] = bad
+        sax = sax_via_window(series, 10, 4, 4, None, 0.01)
+        assert sorted(sax["cccc"]) == list(range(21, 31))

@@ -25,6 +25,7 @@ import numpy as np
 from saxpy.paa import paa as _paa
 from saxpy.repair import str_to_repair_grammar
 from saxpy.sax import sax_via_window
+from saxpy.znorm import _znorm_univariate
 
 
 @dataclass
@@ -62,23 +63,13 @@ def _paa2(ts, paa_num):
 
 
 def _fast_znorm(x, znorm_threshold):
-    """Lightweight 1-D z-normalization, numerically identical to
-    :func:`saxpy.znorm.znorm` on a 1-D array but without its shape/multidim
-    bookkeeping.
+    """z-normalize a 1-D span with :func:`saxpy.znorm.znorm`'s arithmetic.
 
-    Centers the series, and scales by the *population* standard deviation only
-    when the variance is at or above ``znorm_threshold**2`` (matching znorm's
-    "center but don't amplify flat/noise segments" behavior). RRA evaluates this
-    on the order of N^2 times, each on a short (~window-length) array, so the
-    per-call overhead of the general ``znorm`` (np.array/np.cov/np.var +
-    assertions) dominated runtime -- this avoids it.
+    The span cache (:class:`_SpanCache`) computes each span once per search, so the
+    sequential loops cost little, and RRA distances use the same z-normalization,
+    threshold test and zeros rule as the rest of saxpy and jmotif-sax.
     """
-    x = np.asarray(x, dtype=float)
-    xc = x - x.mean()
-    var = np.dot(xc, xc) / len(xc)  # population variance (== np.var, ddof=0)
-    if var >= znorm_threshold * znorm_threshold:
-        xc = xc / np.sqrt(var)
-    return xc
+    return _znorm_univariate(x, znorm_threshold)
 
 
 DEFAULT_SPAN_CACHE_MB = 256
@@ -395,7 +386,7 @@ def find_discords_rra(
     # Skip DEGENERATE runs shorter than paa_size: a length-1 (or sub-segment)
     # uncovered stretch is not a discoverable variable-length subsequence, and it
     # is numerically pathological -- comparing any span to a length-1 interval
-    # PAA-reduces both to a single point, which _fast_znorm mean-centers to 0,
+    # PAA-reduces both to a single point, which _fast_znorm maps to 0,
     # making the distance 0 to *everything*. Such an interval otherwise becomes a
     # spurious nn=0 "discord" and (because it poisons the best-so-far distance to
     # ~0) defeats the early-abandon, inflating the distance-call count by ~20x.

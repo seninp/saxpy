@@ -245,14 +245,9 @@ def sax_via_window(
                     # Obtain the subsequence restricted to one dimension.
                     one_dimension_sub_section = sub_section[:, dim]
 
-                    # Z-normalized subsection. A single time point (win_size==1)
-                    # has no variance, so znorm would collapse it to 0 (the
-                    # middle letter) and destroy all information; skip it as the
-                    # 'repeat' branch already does.
-                    if win_size == 1:
-                        zn = one_dimension_sub_section
-                    else:
-                        zn = znorm(one_dimension_sub_section, znorm_threshold)
+                    # Z-normalized subsection. A one-point window has SD 0, so it
+                    # becomes 0 and gets the middle letter, as in jmotif-sax.
+                    zn = znorm(one_dimension_sub_section, znorm_threshold)
 
                     # PAA representation of subsection.
                     paa_rep = paa(zn, paa_size, "unidim")
@@ -264,14 +259,9 @@ def sax_via_window(
                     curr_word += one_dim_word
 
             else:
-                # Z-normalized subsection. A single time point (win_size==1)
-                # has no variance, so znorm would collapse it to 0 (the middle
-                # letter) and destroy all information; skip it as the 'repeat'
-                # branch already does.
-                if win_size == 1:
-                    zn = sub_section
-                else:
-                    zn = znorm(sub_section, znorm_threshold)
+                # Z-normalized subsection. A one-point window has SD 0, so it
+                # becomes 0 and gets the middle letter, as in jmotif-sax.
+                zn = znorm(sub_section, znorm_threshold)
 
                 # PAA representation of subsection.
                 paa_rep = paa(zn, paa_size, sax_type)
