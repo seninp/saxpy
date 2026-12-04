@@ -5,6 +5,34 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Fixed
+- **RRA compares zero-coverage runs at their own spans** — since 2.0.0, RRA stored each
+  uncovered run (rule `-1`) as series positions but read it back through the SAX token index.
+  With `nr_strategy="exact"` or `"mindist"` the lookup raised `IndexError` (25 and 31 of 60
+  seeded random walks, n = 300, w = 30) or compared unrelated spans. With `"none"` it compared
+  a neighbouring run (s, e) as (s, e + win_size). RRA now compares the stored span, as
+  GrammarViz does. Results change whenever a series has two or more uncovered runs.
+- **RRA keeps an uncovered run at the end of the series** — since 2.0.0, a run that reached
+  the last point was never closed, so it was never a candidate; a run at the start was. RRA
+  now adds it, as GrammarViz `getZeroIntervals` does, and such a run can be the top discord.
+- **RRA reports only finite, positive NN distances** — since 2.0.0, a candidate whose
+  exclusion zone covered the start of every other candidate kept NN distance `inf` and won
+  (102 of 480 short random walks, n = 30–90). RRA now skips it, and stops when the best
+  remaining NN distance is 0 (an exact repeat), as GrammarViz does. `find_discords_rra` may
+  therefore return fewer discords than before, or none.
+- Together these three change RRA results on seeded random walks (n = 300, num_discords = 2)
+  in 103 of 180 runs with `"none"`, 132 of 180 with `"exact"` and 91 of 180 with `"mindist"`.
+  The ecg0606 results pinned by the tests and by jmotif-conformance (w = 100, 120 and 150) do
+  not change: that series has no uncovered run at those settings.
+- **HOT-SAX and brute-force discords on multi-dimensional input** — the vectorized distance
+  summed over time only, leaving one distance per dimension, and the search kept the smallest
+  of them. HOT-SAX has done this since 2.1.0 (the blocked random scan), so the 2.1.0 claim
+  that discords and NN distances were unchanged did not hold for 2-D input;
+  `find_discords_brute_force` has done it since 2.0.0. Both now take the Euclidean distance
+  over the whole window. On a 150 × 2 random walk (w = 20) the discords move from
+  (106, 4.117), (25, 3.624) to (106, 7.535), (8, 6.827), the answer of an exhaustive search.
+  1-D results are unchanged.
+
 ### Documentation
 - **`span_cache_mb` table (README §6.0)** — re-measured in one run by the new
   `benchmarks/span_budget.py`, which also checks that every budget finds the same discords and

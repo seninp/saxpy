@@ -82,7 +82,8 @@ def find_best_discord_brute_force(series, win_size, global_registry, znorms):
         candidate_seq = znorms[outer_idx]
 
         # Exact NN distance to every non-overlapping window, vectorized.
-        sq_dists = ((znorms - candidate_seq) ** 2).sum(axis=1)
+        # reshape so a multi-dimensional window (win_size, dims) sums over every dimension
+        sq_dists = ((znorms - candidate_seq) ** 2).reshape(n_windows, -1).sum(axis=1)
         sq_dists[np.abs(index_arr - outer_idx) < win_size] = np.inf
         nn_distance = float(np.sqrt(sq_dists.min()))
 

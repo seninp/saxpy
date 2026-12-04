@@ -220,11 +220,15 @@ def _find_best_rra_discord(
 
         # Search same-rule occurrences first (likely close), early-abandoning.
         for occ_start, occ_end in grammar[c.rule_id].intervals:
-            start = indexes[occ_start]
+            if c.rule_id == -1:
+                # zero-coverage runs are stored as series positions, not token indexes
+                start, end = occ_start, occ_end
+            else:
+                start = indexes[occ_start]
+                end = indexes[occ_end] + win_size
             if start in visited:
                 continue
             visited.add(start)
-            end = indexes[occ_end] + win_size
             dist = _normalized_distance(
                 c.start, c.end, start, end, series, znorm_threshold, ref_znorm=c_znorm, cache=cache
             )
@@ -257,7 +261,10 @@ def _find_best_rra_discord(
                 if dist < nn_distance:
                     nn_distance = dist
 
-        if nn_distance > best_distance:
+        # nn_distance stays inf when every other interval starts inside c's exclusion
+        # zone: c has no neighbour to compare, so it cannot be a discord (GrammarViz
+        # RRAImplementation accepts only nearestNeighborDist < Double.MAX_VALUE).
+        if np.isfinite(nn_distance) and nn_distance > best_distance:
             best_distance = nn_distance
             best_position = c.start
             best_length = c.end - c.start
@@ -326,7 +333,11 @@ def find_discords_rra(
 
     Returns:
         A list of :class:`RRADiscord`, ordered by discovery (most anomalous
-        first). May be shorter than ``num_discords`` if candidates run out.
+        first). Every ``nn_distance`` is finite and positive. A candidate whose
+        exclusion zone covers the start of every other candidate has no
+        neighbour and is skipped, and the search stops when the best remaining
+        candidate has NN distance 0 (an exact repeat), as in GrammarViz. The list
+        may therefore be shorter than ``num_discords``, or empty.
 
     The grammar's rule numbering and the random search order are not portable
     across implementations, but the reported discord regions are: see
@@ -408,6 +419,11 @@ def find_discords_rra(
                 zero_rule.occurrences.append(start)
                 zero_rule.intervals.append((start, i))
             in_interval = False
+    # a run that reaches the last point is closed here (GrammarViz getZeroIntervals)
+    if in_interval and len(coverage) - start >= min_uncovered:
+        intervals.append(_Interval(rule_id=-1, start=start, end=len(coverage)))
+        zero_rule.occurrences.append(start)
+        zero_rule.intervals.append((start, len(coverage)))
     if zero_rule.intervals:
         grammar[-1] = zero_rule
 
@@ -458,7 +474,9 @@ def find_discords_rra(
             znorm_threshold,
             cache=span_cache,
         )
-        if d.nn_distance < 0:
+        # stop when no candidate has a neighbour (-1) or the best NN distance is 0: an
+        # exact repeat is not a discord (GrammarViz RRAValidation.isValidDiscord)
+        if d.nn_distance <= 0:
             break
         discords.append(d)
         mark_start = max(0, d.start - (d.end - d.start))
