@@ -22,6 +22,10 @@ def _ecg():
     return np.genfromtxt(ECG, delimiter=",")
 
 
+def _overlap(s1, e1, s2, e2):
+    return max(0, min(e1, e2) - max(s1, s2))
+
+
 def test_rra_finds_ecg_anomaly():
     """The top discord must cover the known ecg0606 anomaly near position 430.
 
@@ -31,19 +35,20 @@ def test_rra_finds_ecg_anomaly():
     discords = find_discords_rra(_ecg(), 100, 4, 4, num_discords=4)
     assert len(discords) >= 1
     top = discords[0]
-    # The discord spans the anomaly near 430; allow the region to begin at it.
-    assert top.start <= 430 < top.end
+    # The discord spans the anomaly: it overlaps the HOT-SAX window [430, 530) by at
+    # least half (jmotif-conformance tier B). Java GI's RePair puts it at [431, 532).
+    assert _overlap(top.start, top.end, 430, 530) >= 50
 
 
 def test_rra_agrees_with_hotsax_region():
     """RRA and HOT-SAX must identify the same primary anomaly region -- an
-    independent cross-check between two different discord algorithms. With
-    z-normed distances both land on the same window start (430), so HOT-SAX's
-    position falls within ``[rra.start, rra.end)``."""
+    independent cross-check between two different discord algorithms. RRA's span
+    starts one point after HOT-SAX's window (431 against 430), as in Java, so the test
+    asks for an overlap of at least half the window, as jmotif-conformance does."""
     ecg = _ecg()
     rra = find_discords_rra(ecg, 100, 4, 4, num_discords=1)
     hot = find_discords_hotsax(ecg, win_size=100, num_discords=1, paa_size=4, alphabet_size=4)
-    assert rra[0].start <= hot[0][0] < rra[0].end
+    assert _overlap(rra[0].start, rra[0].end, hot[0][0], hot[0][0] + 100) >= 50
 
 
 def test_rra_is_deterministic():
@@ -139,23 +144,25 @@ def test_normalized_distance_differs_for_different_shapes():
 
 
 def test_rra_tier_b_exact_span_w100_seed0():
-    """Tier-B exact span on ecg0606 (conformance rra_ecg_top_region, seed=0)."""
+    """Tier-B exact span on ecg0606 (conformance rra_ecg_top_region, seed=0). Java's
+    conformance driver reports the same span; saxpy gave (430, 531) before RePair
+    substituted left to right."""
     top = find_discords_rra(_ecg(), 100, 4, 4, num_discords=1, random_state=0)[0]
-    assert (top.start, top.end) == (430, 531)
-    assert top.nn_distance == pytest.approx(0.054235681140201275, abs=1e-12)
+    assert (top.start, top.end) == (431, 532)
+    assert top.nn_distance == pytest.approx(0.05273715437430223, abs=1e-12)
 
 
 def test_rra_tier_b_exact_span_w120_seed0():
     """Tier-B exact span on ecg0606 (conformance rra_ecg_top_region_w120, seed=0)."""
     top = find_discords_rra(_ecg(), 120, 4, 4, num_discords=1, random_state=0)[0]
     assert (top.start, top.end) == (430, 551)
-    assert top.nn_distance == pytest.approx(0.04856148607272408, abs=1e-12)
+    assert top.nn_distance == pytest.approx(0.04701224418235894, abs=1e-12)
 
 
 def test_rra_w150_p7_a4_no_zero_gap_top():
     """w150/p7/a4: min_uncovered=7 filters sub-PAA zero gaps; top is a grammar rule."""
     top = find_discords_rra(_ecg(), 150, 7, 4, num_discords=1, random_state=0)[0]
-    assert (top.start, top.end) == (1006, 1175)
+    assert (top.start, top.end) == (1010, 1175)
     assert top.rule_id != -1
     assert top.length >= 7
     assert top.nn_distance > 0
