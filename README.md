@@ -300,11 +300,12 @@ compressed top-level string:
     g[4].expanded_rule_string  # 'abc abc cba cba bac'
 
 RePair is lossless: expanding R0 reproduces the input, and R0 has no repeated digram. The
-algorithm repeatedly replaces the most frequent digram with a new rule. When several digrams
-tie for the highest frequency, the one replaced first depends on the implementation
-(priority-queue or hash-table order), so on tie-heavy inputs saxpy, R, and Java can produce
-different rule ids and rule counts from the same SAX string. Treat `rule_id` as local to one
-implementation.
+algorithm repeatedly replaces the most frequent digram with a new rule, taking its occurrences
+left to right: `a a a` becomes `R1 a`. When several digrams tie for the highest frequency,
+saxpy replaces first the one that occurs first in the string. Java GI also substitutes left to
+right, and on inputs without ties its grammars equal saxpy's. Java GI and jmotif-R break ties
+in hash-table order, so on tie-heavy inputs they can produce different rule ids and rule counts
+from the same SAX string. Treat `rule_id` as local to one implementation.
 
 ### 6.0 Time series discord discovery with RRA
 
@@ -321,8 +322,8 @@ derives variable-length subsequences from the grammar rules, and searches them r
 It returns a list of variable-length `RRADiscord` records with start and end positions and the
 nearest-neighbour distance:
 
-    [RRADiscord(rule_id=76, start=1722, end=1870, length=148, nn_distance=0.0557753630924654),
-     RRADiscord(rule_id=35, start=430, end=531, length=101, nn_distance=0.05258209490111305)]
+    [RRADiscord(rule_id=35, start=430, end=531, length=101, nn_distance=0.05258209490111305),
+     RRADiscord(rule_id=15, start=311, end=418, length=107, nn_distance=0.043707006731975834)]
 
 `nn_distance` is computed between z-normalized subsequences, so RRA, like HOT-SAX, compares
 shapes. The rarest-first search abandons candidates early, which makes `nn_distance` an
@@ -427,10 +428,10 @@ assignment) follow the same rules in saxpy, jmotif-R, and Java:
   * distance-based discord search compares **z-normalized** subsequences; HOT-SAX and brute force break distance ties on the lowest index.
 
 Higher layers can differ in detail. RePair may assign different rule ids or counts when
-digram frequencies tie (§5.0). RRA `nn_distance` depends on the search order (§6.0). Java
-`NewRepair` can shift a variable-length RRA span by one index relative to saxpy and R while
-overlapping the same HOT-SAX region, so the conformance tests check overlap rather than exact
-span boundaries.
+digram frequencies tie (§5.0). RRA `nn_distance` depends on the search order (§6.0). jmotif-R
+substitutes RePair occurrences right to left, which can shift a variable-length RRA span by one
+index relative to saxpy and Java while overlapping the same HOT-SAX region, so the conformance
+tests check overlap rather than exact span boundaries.
 
 SAX-VSM uses the same TF\*IDF weight in saxpy, jmotif-R, and Java `sax-vsm_classic`:
 **log1p term frequency, `ln(1 + tf)`, with a natural-log IDF, `ln(N / df)`**. In a
