@@ -11,15 +11,17 @@ exploited by :func:`saxpy.rra.find_discords_rra`.
 
 The entry point is :func:`str_to_repair_grammar`.
 
-Determinism note: when several digrams share the maximal frequency, which one is
-substituted first is an implementation choice. This port keeps a stable order
-(Python dict preserves insertion order), so a given input always yields the same
-grammar -- but the concrete *rule numbering* need not match the C++ original,
-whose order depends on ``std::unordered_map`` iteration. What IS invariant is the
-structure: decompressing R0 always reproduces the input, R0 ends up with no
-repeated digram, and the set of rule expansions is determined by the input.
+Order rules: when several digrams share the maximal frequency, the one whose first
+(leftmost) occurrence in the current work string comes first is substituted first.
+A digram's occurrences are substituted left to right, as in Java GI ``NewRepair``;
+in an odd run such as ``a a a`` the first pair is taken and the overlapping one
+dropped, giving ``R1 a``. The grammar, rule numbering included, is therefore a
+function of the input alone. Java GI and jmotif-R break frequency ties in hash
+iteration order, so on tied inputs their rule numbering, and sometimes the rules
+themselves, can differ from this port.
 """
 
+import heapq
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -87,15 +89,6 @@ class _SymbolRecord:
         self.next = None
 
 
-class _PQNode:
-    __slots__ = ("payload", "prev", "next")
-
-    def __init__(self, payload):
-        self.payload = payload
-        self.prev = None
-        self.next = None
-
-
 class _Digram:
     __slots__ = ("digram", "freq")
 
@@ -105,101 +98,62 @@ class _Digram:
 
 
 class _PriorityQueue:
-    """Digrams kept in a count-indexed bucket array (Larsson-Moffat).
+    """Digrams ordered by frequency, highest first, then by first occurrence.
 
-    ``buckets[f]`` heads a doubly-linked list of every digram whose frequency is
-    exactly ``f``; ``max_count`` tracks the highest non-empty bucket. Max-select
-    (:meth:`dequeue`) is an array index plus a downward scan past empties, and
-    every +/-1 frequency change is an O(1) unlink + push-front -- replacing the
-    previous frequency-sorted single list whose enqueue/update did O(Q) linear
-    band-walks (the dominant cost in profiling: ~46% of grammar-build time).
+    ``first_position(digram)`` returns the digram's leftmost occurrence in the current
+    work string. A heap holds ``(-freq, first_position, digram)`` entries; a frequency
+    change pushes a new entry, and :meth:`dequeue` skips entries whose frequency is no
+    longer the digram's. Two digrams cannot share a first position, so the order is
+    total. Digrams dropping below frequency 2 are evicted: a digram occurring once
+    cannot found a rule.
 
-    A ``dict`` maps each digram string to its node for O(1) locate. Nodes are
-    pushed to the FRONT of their bucket, which reproduces the previous list's
-    LIFO-within-frequency-band order on the (pure-enqueue) seed pass; on real SAX
-    data every later frequency change is a demotion that the sorted list also
-    placed at the band front, so the dequeue order -- and the resulting grammar,
-    rule numbering included -- is byte-identical (verified against an oracle on
-    edge, adversarial and realistic inputs). Entries dropping below frequency 2
-    are evicted -- a digram occurring once cannot found a rule.
+    An entry whose frequency still matches also has the current first position. A
+    queued digram's occurrence list changes only by losing an occurrence, and every
+    loss lowers its frequency through :meth:`update_digram_frequency`, which pushes a
+    fresh entry. Positions are appended only to digrams that contain the rule being
+    built; those are new, so they are queued after the round, with a fresh entry.
     """
 
-    def __init__(self):
-        self.buckets = []  # buckets[freq] -> head node of that frequency's list
-        self.max_count = 0
-        self.nodes = {}
+    def __init__(self, first_position):
+        self.first_position = first_position
+        self.heap = []
+        self.nodes = {}  # digram string -> _Digram, for every queued digram
 
-    def _ensure(self, freq):
-        if freq >= len(self.buckets):
-            self.buckets.extend([None] * (freq + 1 - len(self.buckets)))
-
-    def _push_front(self, node, freq):
-        self._ensure(freq)
-        head = self.buckets[freq]
-        node.prev = None
-        node.next = head
-        if head is not None:
-            head.prev = node
-        self.buckets[freq] = node
-        if freq > self.max_count:
-            self.max_count = freq
+    def _push(self, digram):
+        heapq.heappush(self.heap, (-digram.freq, self.first_position(digram.digram), digram.digram))
 
     def enqueue(self, digram):
         if digram.digram in self.nodes:
             raise ValueError(f"digram already queued: {digram.digram}")
-        node = _PQNode(digram)
-        self._push_front(node, digram.freq)
-        self.nodes[digram.digram] = node
-        return node.payload
-
-    def _unlink(self, node):
-        """Detach ``node`` from its bucket list (leaves the nodes dict alone)."""
-        f = node.payload.freq
-        if node.prev is not None:
-            node.prev.next = node.next
-        elif 0 <= f < len(self.buckets) and self.buckets[f] is node:
-            self.buckets[f] = node.next
-        if node.next is not None:
-            node.next.prev = node.prev
-        node.prev = None
-        node.next = None
+        self.nodes[digram.digram] = digram
+        self._push(digram)
+        return digram
 
     def dequeue(self):
-        while self.max_count > 0 and (
-            self.max_count >= len(self.buckets) or self.buckets[self.max_count] is None
-        ):
-            self.max_count -= 1
-        if self.max_count <= 0 or self.buckets[self.max_count] is None:
-            return None
-        node = self.buckets[self.max_count]
-        self.buckets[self.max_count] = node.next
-        if node.next is not None:
-            node.next.prev = None
-        del self.nodes[node.payload.digram]
-        return node.payload
-
-    def _remove_node(self, node):
-        self._unlink(node)
-        del self.nodes[node.payload.digram]
+        while self.heap:
+            neg_freq, _, digram_string = heapq.heappop(self.heap)
+            digram = self.nodes.get(digram_string)
+            if digram is None or digram.freq != -neg_freq:
+                continue  # stale entry
+            del self.nodes[digram_string]
+            return digram
+        return None
 
     def contains_digram(self, digram_string):
         return digram_string in self.nodes
 
     def update_digram_frequency(self, digram_string, new_value):
-        node = self.nodes.get(digram_string)
-        if node is None:
+        digram = self.nodes.get(digram_string)
+        if digram is None:
             return None
-        if new_value == node.payload.freq:
-            return node.payload
+        if new_value == digram.freq:
+            return digram
         if new_value < 2:
-            self._remove_node(node)
+            del self.nodes[digram_string]
             return None
-        # relocate: unlink from the old bucket, set the new frequency, push-front
-        # into the new bucket (the dict entry is preserved throughout).
-        self._unlink(node)
-        node.payload.freq = new_value
-        self._push_front(node, new_value)
-        return node.payload
+        digram.freq = new_value
+        self._push(digram)
+        return digram
 
 
 def _count_spaces(s):
@@ -276,7 +230,10 @@ def str_to_repair_grammar(s):
 
     n = len(r0)  # fixed original token count; boundary tests use this
 
-    queue = _PriorityQueue()
+    # Occurrence lists stay in ascending order: they start that way, positions are
+    # appended in the left-to-right substitution order and only ever removed, so the
+    # first entry is the leftmost occurrence.
+    queue = _PriorityQueue(lambda digram: digram_table[digram][0])
     for digram_str, occ in digram_table.items():
         if len(occ) > 1:
             queue.enqueue(_Digram(digram_str, len(occ)))
@@ -286,11 +243,11 @@ def str_to_repair_grammar(s):
 
     entry = queue.dequeue()
     while entry is not None:
-        # Copy this digram's occurrence positions into a local list (the C++
-        # copies before mutating the table). Processed from the END (reverse).
-        occurrences = list(digram_table[entry.digram])
+        # Copy this digram's occurrence positions (the table changes during the loop),
+        # reversed so that pop() takes them left to right, as Java GI does.
+        occurrences = digram_table[entry.digram][::-1]
 
-        first_record = r0[occurrences[0]]
+        first_record = r0[occurrences[-1]]
         second_record = first_record.next
 
         rule_id = next_rule_id
@@ -298,7 +255,7 @@ def str_to_repair_grammar(s):
         rule_string = "R" + str(rule_id)
 
         # Expanded string is computed BEFORE the occurrence loop, while the
-        # links at occurrences[0] are still pristine (it is processed last).
+        # links at the leftmost occurrence are still pristine.
         first_sym = first_record.payload
         second_sym = second_record.payload
         left = first_sym.get_expanded_string() if first_sym.is_guard() else first_sym.to_string()
