@@ -322,8 +322,8 @@ derives variable-length subsequences from the grammar rules, and searches them r
 It returns a list of variable-length `RRADiscord` records with start and end positions and the
 nearest-neighbour distance:
 
-    [RRADiscord(rule_id=35, start=430, end=531, length=101, nn_distance=0.05258209490111305),
-     RRADiscord(rule_id=15, start=311, end=418, length=107, nn_distance=0.043707006731975834)]
+    [RRADiscord(rule_id=35, start=430, end=531, length=101, nn_distance=0.052582094901113034),
+     RRADiscord(rule_id=15, start=311, end=418, length=107, nn_distance=0.04370700673197586)]
 
 `nn_distance` is computed between z-normalized subsequences, so RRA, like HOT-SAX, compares
 shapes. The rarest-first search abandons candidates early, which makes `nn_distance` an
@@ -421,11 +421,16 @@ port is planned. Use the [Java SAX library](https://github.com/jMotif/SAX) for E
 The lowest-level steps (z-normalization, PAA segment means, Gaussian breakpoints, symbol
 assignment) follow the same rules in saxpy, jmotif-R, and Java:
 
-  * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention;
+  * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention; saxpy and Java compute it with the corrected two-pass formula `(sum(d²) - sum(d)² / n) / n`;
   * univariate z-normalization and PAA use left-to-right **sequential summation**, as jmotif-R (`_paa2`, `_znorm`) and Java (`TSProcessor.paa`, `TSProcessor.znorm`) do, rather than NumPy pairwise reductions, so a PAA segment mean near zero gets the same symbol in every implementation;
   * PAA uses **fractional** segment boundaries (a sample straddling a segment edge is split by overlap);
   * a value exactly on a breakpoint maps to the symbol **above** the cut;
   * distance-based discord search compares **z-normalized** subsequences; HOT-SAX and brute force break distance ties on the lowest index.
+
+One rule differs. A window whose standard deviation is below `znorm_threshold`, or is NaN,
+z-normalizes to zeros in saxpy and Java, so it gets the middle letter (for an even alphabet,
+the letter above 0). jmotif-R 1.3.3 keeps the window's raw values, so its words differ on flat
+windows.
 
 Higher layers can differ in detail. RePair may assign different rule ids or counts when
 digram frequencies tie (§5.0). RRA `nn_distance` depends on the search order (§6.0). jmotif-R
