@@ -1,12 +1,42 @@
 """Discord discovery routines."""
 
+import logging
 import random
 
 import numpy as np
 
 from saxpy.distance import squared_distances_t
+from saxpy.impute import _impute
 from saxpy.visit_registry import VisitRegistry
 from saxpy.znorm import _check_znorm_threshold, znorm
+
+DISCORD_TOLERANCE = 1e-9
+"""Smallest nearest-neighbour distance that makes a discord.
+
+A best remaining candidate whose NN distance is below this (strictly less) has a
+repeat that only rounding error separates from it, so brute force, HOT-SAX and RRA
+report no discord there. When several discords are requested, the search stops at
+the first such candidate and returns the discords found so far, with one INFO log
+line. The rule and the value are shared with jmotif-sax and jmotif-R.
+"""
+
+_log = logging.getLogger(__name__)
+
+
+def _below_tolerance(nn_distance, found, requested, search):
+    """True, after one log line, when ``nn_distance`` is below :data:`DISCORD_TOLERANCE`."""
+    if nn_distance < DISCORD_TOLERANCE:
+        _log.info(
+            "%s: stopped after %d of %d discords: the best remaining nearest-neighbour "
+            "distance %r is below DISCORD_TOLERANCE (%r)",
+            search,
+            found,
+            requested,
+            nn_distance,
+            DISCORD_TOLERANCE,
+        )
+        return True
+    return False
 
 
 def find_discords_brute_force(
@@ -20,10 +50,11 @@ def find_discords_brute_force(
     are broken deterministically on the lowest index, so the result is exact and
     reproducible.
 
-    The search stops when the best remaining nearest-neighbour distance is 0.0: every
-    remaining window then has an exact repeat (after z-normalization, flat windows are
-    all zeros), so it returns fewer than ``num_discords`` discords, or none. jmotif-sax
-    brute force and HOT-SAX stop there too.
+    The search stops when the best remaining nearest-neighbour distance is below
+    :data:`DISCORD_TOLERANCE` (1e-9): every remaining window then has a repeat, exact or
+    within rounding error (after z-normalization, flat windows are all zeros), so it
+    returns fewer than ``num_discords`` discords, or none, and logs one INFO line.
+    jmotif-sax and jmotif-R stop there too.
 
     ``random_state`` is accepted for backward compatibility but is now **inert**:
     the search computes every candidate's exact nearest-neighbour distance with a
@@ -31,9 +62,11 @@ def find_discords_brute_force(
     is no trajectory for a seed to influence. The returned discords are identical
     regardless of its value.
 
-    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
+    ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
+    raises ``ValueError``.
     """
     _check_znorm_threshold(znorm_threshold)
+    series = _impute(series)
     rng = random_state if isinstance(random_state, random.Random) else random.Random(random_state)
 
     discords = list()
@@ -49,7 +82,9 @@ def find_discords_brute_force(
     while len(discords) < num_discords:
         bestDiscord = find_best_discord_brute_force(series, win_size, globalRegistry, znorms)
 
-        if -1 == bestDiscord[0] or bestDiscord[1] == 0.0:
+        if -1 == bestDiscord[0] or _below_tolerance(
+            bestDiscord[1], len(discords), num_discords, "brute force"
+        ):
             break
 
         discords.append(bestDiscord)

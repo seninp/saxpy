@@ -3,7 +3,7 @@ import warnings
 
 from sklearn.exceptions import ConvergenceWarning
 
-from saxpy import alphabet, paa, sax, znorm
+from saxpy import alphabet, impute, paa, sax, znorm
 
 
 def run_doctests(module):
@@ -37,3 +37,8 @@ def test_sax_doctests():
 def test_znorm_doctests():
     """Test Z-norm module doctests."""
     run_doctests(znorm)
+
+
+def test_impute_doctests():
+    """Test NaN imputation module doctests."""
+    run_doctests(impute)
