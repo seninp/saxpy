@@ -125,7 +125,7 @@ def hotsax_with_counter() -> types.ModuleType:
     """A copy of saxpy.hotsax whose per-discord search adds its own
     ``distance_calls`` to ``COUNTED[0]`` before returning."""
     src = inspect.getsource(hs)
-    ret = "    return best_so_far_position, best_so_far_distance"
+    ret = "    return best_so_far_position, float(best_so_far_distance)"
     if src.count(ret) != 1:
         raise RuntimeError("saxpy.hotsax changed shape; update hotsax_with_counter()")
     src = src.replace(ret, "    COUNTED[0] += distance_calls\n" + ret)
