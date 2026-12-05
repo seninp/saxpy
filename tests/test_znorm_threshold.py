@@ -123,6 +123,12 @@ BEFORE_ANY_WORK = {
     "find_discords_brute_force_no_windows": lambda t: find_discords_brute_force(
         SERIES[:10], 20, 1, t
     ),
+    "find_discords_rra_no_windows": lambda t: find_discords_rra(
+        SERIES[:10], 20, 4, 4, znorm_threshold=t
+    ),
+    "optimize_parameters_one_class": lambda t: optimize_parameters(
+        TRAIN_X, np.array(["a"] * 6), znorm_threshold=t
+    ),
 }
 
 
