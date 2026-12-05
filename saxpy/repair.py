@@ -16,9 +16,10 @@ Order rules: when several digrams share the maximal frequency, the one whose fir
 A digram's occurrences are substituted left to right, as in Java GI ``NewRepair``;
 in an odd run such as ``a a a`` the first pair is taken and the overlapping one
 dropped, giving ``R1 a``. The grammar, rule numbering included, is therefore a
-function of the input alone. Java GI and jmotif-R break frequency ties in hash
-iteration order, so on tied inputs their rule numbering, and sometimes the rules
-themselves, can differ from this port.
+function of the input alone. Java GI (master, for 2.2.0) and jmotif-R (development
+version after 1.3.3) follow the same order rules. Their releases up to GI 2.1.1 and
+jmotif-R 1.3.3 break frequency ties in hash iteration order, so on tied inputs
+their rule numbering, and sometimes the rules themselves, can differ from this port.
 """
 
 import heapq
