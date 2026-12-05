@@ -2,7 +2,9 @@
 
 import numpy as np
 
+from saxpy.discord import _below_tolerance
 from saxpy.distance import euclidean, squared_distances
+from saxpy.impute import _impute
 from saxpy.sax import sax_via_window
 from saxpy.znorm import _check_znorm_threshold, znorm
 
@@ -37,9 +39,15 @@ def find_discords_hotsax(
     visit order, and only the visit order, is nondeterministic). The returned
     discords are identical either way.
 
-    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
+    The search stops when the best remaining nearest-neighbour distance is below
+    :data:`saxpy.discord.DISCORD_TOLERANCE` (1e-9), as brute force does, so it can
+    return fewer than ``num_discords`` discords, or none.
+
+    ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
+    raises ``ValueError``.
     """
     _check_znorm_threshold(znorm_threshold)
+    series = _impute(series)
     rng = (
         random_state
         if isinstance(random_state, np.random.Generator)
@@ -82,8 +90,10 @@ def find_discords_hotsax(
         )
 
         # best_so_far_distance starts at 0.0, so a window at NN distance 0.0 never
-        # becomes the best: the search stops there, as jmotif-sax HOT-SAX does.
-        if -1 == best_discord[0]:
+        # becomes the best (-1); one below DISCORD_TOLERANCE is not reported either.
+        if -1 == best_discord[0] or _below_tolerance(
+            best_discord[1], len(discords), num_discords, "HOT-SAX"
+        ):
             break
 
         discords.append(best_discord)

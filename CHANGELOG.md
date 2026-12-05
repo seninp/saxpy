@@ -6,6 +6,49 @@ All notable changes to saxpy are documented here. This project adheres to
 ## [Unreleased]
 
 ### Changed
+- **NaN values are filled in by linear interpolation** — every function that takes a raw
+  series now replaces NaN before any other work: `sax_by_chunking`, `sax_via_window` (every
+  `sax_type`; a 2-D series one dimension at a time), `find_discords_brute_force`,
+  `find_discords_hotsax`, `find_discords_rra`, `series_to_wordbag`, `manyseries_to_wordbag`,
+  `train_tfidf`, `classify_series`, `classification_accuracy`, `cv_error` and
+  `optimize_parameters` (each training or test series on its own). A NaN run between valid
+  values at `i0` and `i1` gets `x[i0] + (x[i1] - x[i0]) * (k - i0) / (i1 - i0)`, evaluated in
+  that order in double precision (the rule shared with jmotif-sax and jmotif-R); leading NaN
+  take the first valid value and trailing NaN the last. The caller's array is not changed.
+  `inf` and `-inf` are not NaN and are left as they are. The new
+  `saxpy.interpolate_nan(series)` applies the rule on its own.
+  - Before, a window that held a NaN had a NaN standard deviation: saxpy 2.1.0 gave it the
+    top letter (`sin(k / 4)`, NaN at 30, w 10, PAA 4, a 4: `dddd` for windows 21–30), and
+    master, after the zeros change below, gave it the middle letter (`cccc`). Those windows now
+    get the words of the filled series (`abcd`, `abcd`, `abdd`, …, `ddba`), and discords,
+    word bags and classifications on series with NaN change with them.
+  - A series with no valid value raises `ValueError: Cannot interpolate NaN: the series has
+    no valid (non-NaN) value.` where 2.1.0 and master returned words (`dddd`, `cccc`), empty
+    discord lists, or (RRA in 2.1.0) a discord at distance `inf`. In SAX-VSM one such series
+    in the training or test data raises; `cv_error` raises before its `paa > win` early
+    return.
+  - Series without NaN give the same results, bit for bit: 696 runs of the touched functions
+    on random walks, noisy sines, plateaus, tiled patterns, ecg0606 slices, integer lists and
+    24 two-class SAX-VSM data sets.
+- **No discord is reported below `DISCORD_TOLERANCE` (1e-9)** — brute force and HOT-SAX
+  stopped only at a nearest-neighbour distance of exactly 0.0, and RRA only at 0 or below, so
+  a pattern that repeats up to rounding error came back as discords. A sine with a period of
+  25 points (n = 400, w = 50) gave three brute-force and HOT-SAX discords at 5.7e-14, 3.5e-14
+  and 2.8e-14 (2.1.0 and master), and RRA gave a real discord followed by two at 1.1e-15 and
+  6.6e-16 (master). All three searches now stop at the first best candidate whose NN
+  distance is below `saxpy.DISCORD_TOLERANCE` = 1e-9 (strictly less), return the discords
+  found so far, and log one INFO line on the `saxpy.discord` logger. The repeated sine now
+  gives no brute-force or HOT-SAX discord and one RRA discord; with a bump added at 200,
+  brute force and HOT-SAX return two discords (157 and 207) where they returned three. The
+  rule and the constant are shared with jmotif-sax and jmotif-R. Results change only where a search reported a discord below 1e-9: the 696
+  runs above, the jmotif-conformance cases pinned by the tests and the README examples do not
+  change.
+- **An infinite z-normalization threshold is rejected** — `inf` was accepted and no window
+  reached it, so every window became zeros (`cccc` on master; `daaa` in 2.1.0, which kept
+  sub-threshold windows centred). Every function that takes `znorm_threshold` now raises
+  `ValueError: znorm_threshold must be > 0, got inf`, the message of a threshold <= 0, before
+  any work. The threshold must be finite and > 0; `-inf` and NaN were already rejected. The
+  entry below, as first written, said `inf` stays allowed.
 - **The z-normalization threshold must be > 0** — saxpy has never checked the threshold's
   range (since the first `znorm`, 2017). At 0 or below, a flat window (SD 0) passed the
   `sd >= threshold` test and was divided by zero: `znorm` returned NaN and SAX gave the window
@@ -16,11 +59,11 @@ All notable changes to saxpy are documented here. This project adheres to
   `series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`, `classify_series`,
   `classification_accuracy`, `cv_error` and `optimize_parameters` now raise
   `ValueError: znorm_threshold must be > 0, got 0` for 0, a negative value or NaN, before any
-  work; `cv_error` raises where it returned 1.0 for `paa > win`. `inf` stays allowed and turns
-  every window into zeros. Code that passed 0 now raises; a small positive threshold keeps flat
-  windows at zeros. No call in saxpy, its tests, the README or the notebooks passed 0, a
+  work; `cv_error` raises where it returned 1.0 for `paa > win`. (`inf` was allowed here at
+  first; it is now rejected, see above.) Code that passed 0 now raises; a small positive
+  threshold keeps flat windows at zeros. No call in saxpy, its tests, the README or the notebooks passed 0, a
   negative value or NaN. `tests/test_znorm_threshold.py` calls each function with 0, -0.0,
-  -0.01 and NaN (rejected) and with 0.01 and `inf` (accepted).
+  -0.01, NaN and now `inf` (rejected) and with 0.01 (accepted).
 - **A window below the z-normalization threshold becomes zeros** — since 2019 (4e566ef),
   `znorm` returned the window minus its mean, unscaled, when its standard deviation was below
   `znorm_threshold`, and RRA's span normalization did the same. Flat and near-flat windows then
@@ -98,7 +141,7 @@ All notable changes to saxpy are documented here. This project adheres to
     another 14, 15 and 1. Left-to-right substitution alone accounts for 101, 17 and 5 of the
     span changes. Every Python result in jmotif-conformance keeps its pass or expected-failure
     status. RePair build time is unchanged (0.18 s for the 35,040-point dutch_power string).
-- **Brute force stops at NN distance 0** — since the first brute-force search (2017),
+- **Brute force stops at NN distance 0** (now below 1e-9, see `DISCORD_TOLERANCE` above) — since the first brute-force search (2017),
   `find_discords_brute_force` went on when the best remaining nearest-neighbour distance was
   0.0 and reported windows with an exact repeat as discords. Now that flat windows z-normalize
   to zeros (above), every flat window has such a repeat: on two plateaus at 5 and 2 with 1e-4

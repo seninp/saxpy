@@ -3,8 +3,8 @@
 At 0 or below, a flat window (SD 0) passed the ``sd >= threshold`` test and was divided
 by zero; the NaN result mapped to the top letter (a flat window, w 20, PAA 4, alphabet 4,
 gave ``dddd`` at threshold 0 and ``cccc`` at 0.01). A NaN threshold failed every test and
-turned every window into zeros. All three now raise ValueError. +Inf stays allowed: every
-window becomes zeros.
+turned every window into zeros. All three now raise ValueError. +Inf, reached by no window,
+also turned every window into zeros; it now raises with the same message.
 """
 
 import math
@@ -26,8 +26,8 @@ from saxpy.saxvsm import (
 from saxpy.saxvsm_optimize import cv_error, optimize_parameters
 from saxpy.znorm import znorm
 
-BAD = [0, 0.0, -0.0, -0.01, math.nan]
-GOOD = [0.01, math.inf]
+BAD = [0, 0.0, -0.0, -0.01, math.nan, math.inf, -math.inf]
+GOOD = [0.01, 1e300]
 
 _rng = np.random.default_rng(7)
 SERIES = np.cumsum(_rng.normal(size=120))
@@ -88,7 +88,7 @@ def test_entry_point_rejects_threshold(name, bad):
         ENTRY_POINTS[name](bad)
 
 
-# At inf every 'repeat' vector is zero, so k-means finds one cluster and warns.
+# At 1e300 every 'repeat' vector is zero, so k-means finds one cluster and warns.
 @pytest.mark.filterwarnings("ignore::sklearn.exceptions.ConvergenceWarning")
 @pytest.mark.parametrize("good", GOOD, ids=repr)
 @pytest.mark.parametrize("name", sorted(ENTRY_POINTS))
@@ -96,16 +96,22 @@ def test_entry_point_accepts_threshold(name, good):
     ENTRY_POINTS[name](good)
 
 
-@pytest.mark.parametrize("bad, shown", [(0, "0"), (-0.01, "-0.01"), (math.nan, "nan")])
+@pytest.mark.parametrize(
+    "bad, shown", [(0, "0"), (-0.01, "-0.01"), (math.nan, "nan"), (math.inf, "inf")]
+)
 def test_message_names_the_value(bad, shown):
     with pytest.raises(ValueError, match=rf"^znorm_threshold must be > 0, got {shown}$"):
         znorm([1.0, 2.0, 3.0], bad)
 
 
-def test_infinite_threshold_gives_zeros():
-    """+Inf is allowed: no window reaches it, so every window becomes zeros."""
-    assert np.array_equal(znorm(SERIES[:20], math.inf), np.zeros(20))
-    assert sax_by_chunking(SERIES, 4, 4, math.inf) == "cccc"
+def test_infinite_threshold_rejected():
+    """+Inf was allowed: no window reached it, so every window became zeros (``cccc``)."""
+    with pytest.raises(ValueError, match=r"^znorm_threshold must be > 0, got inf$"):
+        sax_by_chunking(SERIES, 4, 4, math.inf)
+    with pytest.raises(ValueError, match=r"^znorm_threshold must be > 0, got inf$"):
+        znorm(SERIES[:20], np.float64(np.inf))
+    # the largest finite threshold is still accepted
+    assert sax_by_chunking(SERIES, 4, 4, np.finfo(float).max) == "cccc"
 
 
 # Inputs on which the old code did no z-normalization at all, so only an up-front
@@ -132,7 +138,8 @@ BEFORE_ANY_WORK = {
 }
 
 
+@pytest.mark.parametrize("bad", [0, math.inf], ids=repr)
 @pytest.mark.parametrize("name", sorted(BEFORE_ANY_WORK))
-def test_rejected_before_any_work(name):
-    with pytest.raises(ValueError, match=r"znorm_threshold must be > 0, got 0"):
-        BEFORE_ANY_WORK[name](0)
+def test_rejected_before_any_work(name, bad):
+    with pytest.raises(ValueError, match=rf"znorm_threshold must be > 0, got {bad}"):
+        BEFORE_ANY_WORK[name](bad)

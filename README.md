@@ -172,8 +172,20 @@ PAA-reduces, and discretizes in one call:
     # 'bbc'
 
 A window whose standard deviation is below `znorm_threshold` becomes zeros. The threshold must
-be > 0 here and in every function that takes one; 0, a negative value or NaN raises `ValueError`.
-`inf` is allowed and turns every window into zeros.
+be finite and > 0 here and in every function that takes one; 0, a negative value, NaN or `inf`
+raises `ValueError`.
+
+NaN values are filled in before any other work, here and in every SAX, discord and SAX-VSM
+function: a run of NaN between two valid values becomes the straight line between them, and
+leading and trailing NaN take the nearest valid value. The caller's array is not changed; a
+series with no valid value raises `ValueError`. `saxpy.interpolate_nan(series)` applies the rule
+on its own:
+
+    import numpy as np
+    from saxpy import interpolate_nan
+
+    interpolate_nan([np.nan, 1.0, np.nan, np.nan, 4.0, np.nan])
+    # array([1., 1., 2., 3., 4., 4.])
 
 ### 3.0 SAX conversion via a sliding window
 
@@ -289,9 +301,11 @@ brute-force search, `find_discords_brute_force(series, win_size, num_discords=2,
 
 In HOT-SAX, `random_state` fixes the search order, and with it the number of distance calls;
 the brute-force search accepts it but does not use it. The discords are the same for every
-seed, because ties are broken on the lowest index. Both searches stop when the best remaining
-nearest-neighbour distance is 0 (every remaining window has an exact repeat), as jmotif-sax
-does, so they can return fewer discords than asked for, or none.
+seed, because ties are broken on the lowest index. Both searches, and RRA (§6.0), stop when the
+best remaining nearest-neighbour distance is below `saxpy.DISCORD_TOLERANCE` (1e-9): every
+remaining window then has a repeat, exact or within rounding error. They can therefore return
+fewer discords than asked for, or none, and log one INFO line through `logging` when they stop
+there. jmotif-sax and jmotif-R use the same tolerance.
 
 ### 5.0 Grammar inference with RePair
 
@@ -432,9 +446,10 @@ assignment) follow the same rules in saxpy, jmotif-R, and Java:
   * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention; saxpy and Java compute it with the corrected two-pass formula `(sum(d²) - sum(d)² / n) / n`;
   * univariate z-normalization and PAA use left-to-right **sequential summation**, as jmotif-R (`_paa2`, `_znorm`) and Java (`TSProcessor.paa`, `TSProcessor.znorm`) do, rather than NumPy pairwise reductions, so a PAA segment mean near zero gets the same symbol in every implementation;
     * discord distances are summed the same way: brute force, HOT-SAX and RRA add the squared differences left to right and take the square root last, as jmotif-sax (`EuclideanDistance`, `HOTSAXImplementation`) and GrammarViz RRA do, so brute-force and HOT-SAX distances have the bits of jmotif-sax master (e66ecee); saxpy sums a multi-dimensional window time point by time point, dimensions in order (jmotif-sax has no multi-dimensional discord search);
+  * NaN values are filled in by linear interpolation before any other work, with the same arithmetic (`x[i0] + (x[i1] - x[i0]) * (k - i0) / (i1 - i0)`, in that order), so the imputed values are bit-equal; jmotif-sax and jmotif-R add this rule in their next releases, and their released versions treat NaN otherwise;
   * PAA uses **fractional** segment boundaries (a sample straddling a segment edge is split by overlap);
   * a value exactly on a breakpoint maps to the symbol **above** the cut;
-  * distance-based discord search compares **z-normalized** subsequences; HOT-SAX and brute force break distance ties on the lowest index.
+  * distance-based discord search compares **z-normalized** subsequences; HOT-SAX and brute force break distance ties on the lowest index, and no search reports a discord whose nearest-neighbour distance is below 1e-9 (in jmotif-sax and jmotif-R from their next releases).
 
 One rule differs. A window whose standard deviation is below `znorm_threshold`, or is NaN,
 z-normalizes to zeros in saxpy and Java, so it gets the middle letter (for an even alphabet,

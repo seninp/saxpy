@@ -6,15 +6,16 @@ import numpy as np
 
 
 def _check_znorm_threshold(znorm_threshold):
-    """Raise ValueError unless ``znorm_threshold`` is > 0 (``inf`` is allowed).
+    """Raise ValueError unless ``znorm_threshold`` is finite and > 0.
 
     At 0 or below a flat window (SD 0) passes the ``sd >= threshold`` test and is
-    divided by zero, giving NaN; a NaN threshold fails every test. Every public
-    function that takes a threshold calls this before any work. The per-window
-    loops call :func:`znorm`, which checks again: about 50 ns against 6 us for
-    a 100-point window.
+    divided by zero, giving NaN; a NaN threshold fails every test, and ``inf`` is
+    reached by no window, so both would turn every window into zeros. ``inf`` gets
+    the message of a threshold <= 0. Every public function that takes a threshold
+    calls this before any work. The per-window loops call :func:`znorm`, which
+    checks again: about 50 ns against 6 us for a 100-point window.
     """
-    if not (znorm_threshold > 0):
+    if not (0 < znorm_threshold < math.inf):
         raise ValueError(f"znorm_threshold must be > 0, got {znorm_threshold}")
 
 
@@ -62,8 +63,8 @@ def _znorm_univariate(series, znorm_threshold):
 def znorm(series, znorm_threshold=0.01):
     """Znorm implementation.
 
-    ``znorm_threshold`` must be > 0 (``inf`` turns every series into zeros); 0, a
-    negative value or NaN raises ``ValueError``.
+    ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
+    raises ``ValueError``.
 
     >>> print(['{:0.2f}'.format(x) for x in znorm([1, 2, 3])])
     ['-1.22', '0.00', '1.22']

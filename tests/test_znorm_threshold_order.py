@@ -53,7 +53,7 @@ CALLS = {
 }
 
 
-@pytest.mark.parametrize("bad", [0, math.nan], ids=repr)
+@pytest.mark.parametrize("bad", [0, math.nan, math.inf], ids=repr)
 @pytest.mark.parametrize("name", sorted(CALLS))
 def test_threshold_checked_before_data(name, bad):
     with pytest.raises(ValueError, match=r"^znorm_threshold must be > 0, got "):

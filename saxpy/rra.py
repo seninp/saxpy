@@ -22,7 +22,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from saxpy.discord import _below_tolerance
 from saxpy.distance import euclidean
+from saxpy.impute import _impute
 from saxpy.paa import paa as _paa
 from saxpy.repair import str_to_repair_grammar
 from saxpy.sax import sax_via_window
@@ -307,8 +309,8 @@ def find_discords_rra(
             ``"mindist"``); ``"none"`` (the default, matching the reference)
             keeps every window so positions stay contiguous.
         znorm_threshold: the z-normalization threshold: a window whose standard
-            deviation is below it becomes zeros. Must be > 0; 0, a negative
-            value or NaN raises ``ValueError``.
+            deviation is below it becomes zeros. Must be finite and > 0; 0, a
+            negative value, NaN or ``inf`` raises ``ValueError``.
         num_discords: how many discords to report.
         random_state: seed for the phase-2 shuffle that orders the
             nearest-neighbour search. Defaults to ``0`` so RRA is deterministic
@@ -328,18 +330,20 @@ def find_discords_rra(
 
     Returns:
         A list of :class:`RRADiscord`, ordered by discovery (most anomalous
-        first). Every ``nn_distance`` is finite and positive. A candidate whose
+        first). Every ``nn_distance`` is finite and at least
+        :data:`saxpy.discord.DISCORD_TOLERANCE`. A candidate whose
         exclusion zone covers the start of every other candidate has no
         neighbour and is skipped, and the search stops when the best remaining
-        candidate has NN distance exactly 0 (an exact repeat), as in GrammarViz. The list
-        may therefore be shorter than ``num_discords``, or empty.
+        candidate's NN distance is below :data:`saxpy.discord.DISCORD_TOLERANCE`
+        (1e-9; a repeat, exact or within rounding error), with one INFO log line. The
+        list may therefore be shorter than ``num_discords``, or empty.
 
     The grammar's rule numbering and the random search order are not portable
     across implementations, but the reported discord regions are: see
     :func:`saxpy.repair.str_to_repair_grammar`.
     """
     _check_znorm_threshold(znorm_threshold)
-    series = np.asarray(series, dtype=float)
+    series = np.asarray(_impute(series), dtype=float)
     if win_size < 1:
         raise ValueError("win_size must be a positive integer.")
     if span_cache_mb is not None and span_cache_mb < 0:
@@ -471,9 +475,9 @@ def find_discords_rra(
             znorm_threshold,
             cache=span_cache,
         )
-        # stop when no candidate has a neighbour (-1) or the best NN distance is 0: an
-        # exact repeat is not a discord (GrammarViz RRAValidation.isValidDiscord)
-        if d.nn_distance <= 0:
+        # stop when no candidate has a neighbour (-1) or the best NN distance is below
+        # DISCORD_TOLERANCE: a repeat, exact or within rounding error, is not a discord
+        if d.start == -1 or _below_tolerance(d.nn_distance, len(discords), num_discords, "RRA"):
             break
         discords.append(d)
         mark_start = max(0, d.start - (d.end - d.start))
