@@ -263,7 +263,7 @@ Further reading: the paper that introduces these variants, [Mohammad & Nishida, 
 
 It returns the discords as `(position, nearest-neighbour distance)` pairs:
 
-    [(430, 5.279080006171839), (318, 4.175756357308694)]
+    [(430, 5.2790800061718395), (318, 4.175756357308694)]
 
 The parameters are the sliding window size, the number of discords, the PAA and alphabet sizes,
 the z-normalization threshold, the SAX type, and a seed:
@@ -281,7 +281,7 @@ brute-force search, `find_discords_brute_force(series, win_size, num_discords=2,
 
     dd = np.genfromtxt(ecg0606_path(), delimiter=",")
     find_discords_brute_force(dd[100:500], 100, 2)
-    # [(73, 6.198555329625451), (219, 5.563692399101613)]
+    # [(73, 6.198555329625451), (219, 5.563692399101612)]
 
 In HOT-SAX, `random_state` fixes the search order, and with it the number of distance calls;
 the brute-force search accepts it but does not use it. The discords are the same for every
@@ -324,7 +324,7 @@ derives variable-length subsequences from the grammar rules, and searches them r
 It returns a list of variable-length `RRADiscord` records with start and end positions and the
 nearest-neighbour distance:
 
-    [RRADiscord(rule_id=35, start=430, end=531, length=101, nn_distance=0.052582094901113034),
+    [RRADiscord(rule_id=35, start=430, end=531, length=101, nn_distance=0.05258209490111305),
      RRADiscord(rule_id=15, start=311, end=418, length=107, nn_distance=0.04370700673197586)]
 
 `nn_distance` is computed between z-normalized subsequences, so RRA, like HOT-SAX, compares
@@ -475,24 +475,24 @@ Python the cost of one distance depends far more on how it is computed than on t
 
 | how one distance is computed | search time per distance |
 |---|---:|
-| brute force: a whole row of distances in one vectorized NumPy call | ~0.1 µs |
-| HOT-SAX: same-word neighbours one Python-level call each, the rest in growing blocks of one NumPy call | ~0.6–1.6 µs |
-| RRA: variable-length spans, one Python-level call each; each span z-normalized and PAA-reduced once, then cached | ~5–7 µs |
+| brute force: a whole row of distances in one vectorized NumPy call | ~0.05–0.1 µs |
+| HOT-SAX: same-word neighbours one Python-level call each, the rest in growing blocks of one NumPy call | ~0.8–1.7 µs |
+| RRA: variable-length spans, one Python-level call each; each span z-normalized and PAA-reduced once, then cached | ~6–10 µs |
 
-That spread of up to 70× per distance is larger than the differences between the algorithms
+That spread of up to 190× per distance is larger than the differences between the algorithms
 at these sizes, so wall-clock time ranks implementation styles rather than algorithms. At
-n = 21,600, for example, RRA computes 0.17% of brute force's distances but takes 13% of its
-search time (9.7 s vs 73 s). Compare algorithms by distance calls; use wall-clock time to
+n = 21,600, for example, RRA computes 0.12% of brute force's distances but takes 23% of its
+search time (11.1 s vs 48.3 s). Compare algorithms by distance calls; use wall-clock time to
 estimate how long a job takes in saxpy.
 
 **Distance calls** (share of brute force in parentheses):
 
 | n | dataset | brute-force | HOT-SAX | RRA |
 |------:|------------|------------:|--------:|----:|
-| 2,299 | ecg0606 | 9,242,200 | 50,328 (0.54%) | 49,433 (0.53%) |
-| 5,400 | stdb_308 | 55,146,303 | 926,574 (1.7%) | 479,346 (0.87%) |
-| 21,600 | mitdbx_108 | 920,307,303 | 1,206,856 (0.13%) | 1,537,056 (0.17%) |
-| 35,040 | dutch_power | 2,434,793,703 | 6,758,119 (0.28%) | 4,411,911 (0.18%) |
+| 2,299 | ecg0606 | 9,242,200 | 50,328 (0.54%) | 36,141 (0.39%) |
+| 5,400 | stdb_308 | 55,146,303 | 926,574 (1.7%) | 574,674 (1.0%) |
+| 21,600 | mitdbx_108 | 920,307,303 | 1,206,856 (0.13%) | 1,135,223 (0.12%) |
+| 35,040 | dutch_power | 2,434,793,703 | 6,758,119 (0.28%) | 3,981,456 (0.16%) |
 
 Brute force is O(n²) by construction. HOT-SAX and RRA are O(n²) only in the worst case; on
 these signals they compute 0.1–1.7% of brute force's distances.
@@ -505,10 +505,10 @@ the raw series.
 
 | n | dataset | SAX via window | RePair | brute-force search | HOT-SAX search | RRA search |
 |------:|------------|------:|------:|------:|------:|------:|
-| 2,299 | ecg0606 | 0.08 | 0.006 | 0.70 | 0.08 | 0.33 |
-| 5,400 | stdb_308 | 0.20 | 0.016 | 4.04 | 0.94 | 2.61 |
-| 21,600 | mitdbx_108 | 0.79 | 0.100 | 73.15 | 0.94 | 9.67 |
-| 35,040 | dutch_power | 1.30 | 0.182 | 244.25 | 3.88 | 24.99 |
+| 2,299 | ecg0606 | 0.08 | 0.006 | 0.96 | 0.09 | 0.32 |
+| 5,400 | stdb_308 | 0.20 | 0.016 | 3.63 | 1.10 | 3.24 |
+| 21,600 | mitdbx_108 | 0.79 | 0.100 | 48.33 | 1.22 | 11.10 |
+| 35,040 | dutch_power | 1.30 | 0.182 | 148.15 | 5.68 | 33.79 |
 | | *prep, all four lengths* | | | *0.04–0.60* | *0.12–1.92* | *0.09–1.51* |
 
 **Peak memory, MiB above baseline (`tracemalloc`):**
