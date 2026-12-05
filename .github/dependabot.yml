@@ -1,11 +1,11 @@
-# Monthly update PRs for the GitHub Actions used in .github/workflows,
+# Weekly update PRs for the GitHub Actions used in .github/workflows,
 # all grouped into one PR.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
-      interval: monthly
+      interval: weekly
     groups:
       github-actions:
         patterns: ["*"]
