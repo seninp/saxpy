@@ -1,5 +1,6 @@
 """Testing HOTSAX discord search implementation."""
 
+import math
 import random
 
 import numpy as np
@@ -119,20 +120,28 @@ def test_hotsax_distances_are_plain_floats():
     assert all(type(d) is float for _, d in discords)
 
 
+def _row_major_distance(a, b):
+    """Euclidean distance with the squared differences added one at a time over the window
+    flattened row-major (time point by time point, dimensions in order), the order
+    saxpy.distance documents. Python floats in a plain loop: sum() is compensated since
+    Python 3.12, so it would not give a left-to-right sum."""
+    total = 0.0
+    for x, y in zip(np.ravel(a).tolist(), np.ravel(b).tolist(), strict=True):
+        total += (x - y) * (x - y)
+    return math.sqrt(total)
+
+
 def _naive_discords(series, win_size, num_discords, znorm_threshold=0.01):
     """Exhaustive discord search: every window against every non-overlapping window,
-    Euclidean distance over the whole (win_size, dims) z-normalized window."""
+    Euclidean distance over the whole (win_size, dims) z-normalized window, summed row-major
+    left to right."""
     from saxpy.znorm import znorm
 
     zn = [
         znorm(series[i : i + win_size], znorm_threshold) for i in range(len(series) - win_size + 1)
     ]
     nn = [
-        min(
-            float(np.sqrt(np.sum((zn[i] - zn[j]) ** 2)))
-            for j in range(len(zn))
-            if abs(i - j) >= win_size
-        )
+        min(_row_major_distance(zn[i], zn[j]) for j in range(len(zn)) if abs(i - j) >= win_size)
         for i in range(len(zn))
     ]
     excluded, found = set(), []
@@ -145,7 +154,8 @@ def _naive_discords(series, win_size, num_discords, znorm_threshold=0.01):
 
 def test_hotsax_multidimensional_matches_naive_search():
     """2-D input: the NN distance spans both dimensions. Since 2.1.0 the blocked random
-    scan summed over time only and kept the smaller single-dimension distance."""
+    scan summed over time only and kept the smaller single-dimension distance. The
+    distances are compared exactly: they must have the bits of a row-major left-to-right sum."""
     x = np.cumsum(np.random.default_rng(4242).standard_normal((150, 2)), axis=0)
     expected = _naive_discords(x, 20, 2)
     for sax_type in ("independent", "repeat"):
@@ -153,8 +163,7 @@ def test_hotsax_multidimensional_matches_naive_search():
             found = find_discords_hotsax(
                 x, 20, 2, 4, 4, sax_type=sax_type, random_state=random_state
             )
-            assert [p for p, _ in found] == [p for p, _ in expected]
-            assert [d for _, d in found] == pytest.approx([d for _, d in expected], rel=1e-12)
+            assert found == expected
 
 
 def test_nn_distance_is_summed_left_to_right_as_in_jmotif_sax():
@@ -166,3 +175,4 @@ def test_nn_distance_is_summed_left_to_right_as_in_jmotif_sax():
     for random_state in (0, 1, 2):
         found = find_discords_hotsax(s, 20, 1, 4, 4, random_state=random_state)
         assert found == [(143, 5.552116792197815)]
+
