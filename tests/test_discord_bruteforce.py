@@ -1,5 +1,6 @@
 """Testing brute force discord search implementation."""
 
+import math
 import random
 
 import numpy as np
@@ -15,6 +16,17 @@ def _tie_heavy_series():
     series = np.tile(pattern, 15)
     series[150:160] += 6.0
     return series
+
+
+def _row_major_distance(a, b):
+    """Euclidean distance with the squared differences added one at a time over the window
+    flattened row-major (time point by time point, dimensions in order), the order
+    saxpy.distance documents. Python floats in a plain loop: sum() is compensated since
+    Python 3.12, so it would not give a left-to-right sum."""
+    total = 0.0
+    for x, y in zip(np.ravel(a).tolist(), np.ravel(b).tolist(), strict=True):
+        total += (x - y) * (x - y)
+    return math.sqrt(total)
 
 
 def test_brute_force():
@@ -138,14 +150,15 @@ def test_no_infinite_distance_discords():
 
 def test_brute_force_multidimensional_matches_naive_search():
     """2-D input: the NN distance spans both dimensions. Since 2.0.0 the vectorized
-    search summed over time only and kept the smallest single-dimension distance."""
+    search summed over time only and kept the smallest single-dimension distance. The
+    distances are compared exactly: they must have the bits of a row-major left-to-right sum."""
     from saxpy.znorm import znorm
 
     x = np.cumsum(np.random.default_rng(4242).standard_normal((150, 2)), axis=0)
     w = 20
     zn = [znorm(x[i : i + w], 0.01) for i in range(len(x) - w + 1)]
     nn = [
-        min(float(np.sqrt(np.sum((zn[i] - zn[j]) ** 2))) for j in range(len(zn)) if abs(i - j) >= w)
+        min(_row_major_distance(zn[i], zn[j]) for j in range(len(zn)) if abs(i - j) >= w)
         for i in range(len(zn))
     ]
     excluded, expected = set(), []
@@ -154,9 +167,7 @@ def test_brute_force_multidimensional_matches_naive_search():
         expected.append((best, nn[best]))
         excluded.update(range(max(0, best - w + 1), best + w))
 
-    found = find_discords_brute_force(x, w, num_discords=2)
-    assert [p for p, _ in found] == [p for p, _ in expected]
-    assert [d for _, d in found] == pytest.approx([d for _, d in expected], rel=1e-12)
+    assert find_discords_brute_force(x, w, num_discords=2) == expected
 
 
 def test_nn_distance_is_summed_left_to_right_as_in_jmotif_sax():
