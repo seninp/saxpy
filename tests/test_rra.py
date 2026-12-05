@@ -149,14 +149,14 @@ def test_rra_tier_b_exact_span_w100_seed0():
     substituted left to right."""
     top = find_discords_rra(_ecg(), 100, 4, 4, num_discords=1, random_state=0)[0]
     assert (top.start, top.end) == (431, 532)
-    assert top.nn_distance == pytest.approx(0.05273715437430223, abs=1e-12)
+    assert top.nn_distance == pytest.approx(0.052737154374302236, abs=1e-12)
 
 
 def test_rra_tier_b_exact_span_w120_seed0():
     """Tier-B exact span on ecg0606 (conformance rra_ecg_top_region_w120, seed=0)."""
     top = find_discords_rra(_ecg(), 120, 4, 4, num_discords=1, random_state=0)[0]
     assert (top.start, top.end) == (430, 551)
-    assert top.nn_distance == pytest.approx(0.04701224418235894, abs=1e-12)
+    assert top.nn_distance == pytest.approx(0.04701224418235895, abs=1e-12)
 
 
 def test_rra_w150_p7_a4_no_zero_gap_top():
