@@ -1,6 +1,7 @@
 """Testing HOTSAX discord search implementation."""
 
 import math
+import os
 import random
 
 import numpy as np
@@ -176,3 +177,31 @@ def test_nn_distance_is_summed_left_to_right_as_in_jmotif_sax():
         found = find_discords_hotsax(s, 20, 1, 4, 4, random_state=random_state)
         assert found == [(143, 5.552116792197815)]
 
+
+# A random walk with one flat stretch, seed 56 of the plateau series used to check the issue #32
+# fix against jmotif-sax, made by
+#     rng = np.random.default_rng(3056)
+#     s = np.cumsum(rng.standard_normal(int(rng.integers(300, 700))))
+#     at, ln = int(rng.integers(0, len(s) - 80)), int(rng.integers(30, 80))
+#     s[at : at + ln] = s[at]
+# and written one repr() per line (432 values). Stored rather than regenerated: NumPy does not
+# promise that a Generator gives the same stream in every version.
+_PLATEAU_WALK = os.path.join(os.path.dirname(__file__), "plat56.txt")
+
+
+@pytest.mark.parametrize("random_state", [0, 1, 2])
+def test_same_word_distances_are_summed_left_to_right_as_in_jmotif_sax(random_state):
+    """Issue #32, HOT-SAX's same-word loop (euclidean() on windows with the candidate's SAX
+    word). The three discords' NN distances lie within three ulps, and some are found in that
+    loop. jmotif-sax master (e66ecee) returns these windows and bits from both brute force and
+    HOT-SAX (w 30, PAA 5, alphabet 5). With np.sum in the same-word loop, the third discord
+    becomes 62."""
+    with open(_PLATEAU_WALK) as f:
+        s = np.array([float(v) for v in f])
+    expected = [
+        (372, float.fromhex("0x1.5e8add236a590p+2")),
+        (92, float.fromhex("0x1.5e8add236a58fp+2")),
+        (54, float.fromhex("0x1.5e8add236a58dp+2")),
+    ]
+    assert find_discords_brute_force(s, 30, 3) == expected
+    assert find_discords_hotsax(s, 30, 3, 5, 5, random_state=random_state) == expected
