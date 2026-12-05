@@ -46,9 +46,11 @@ All notable changes to saxpy are documented here. This project adheres to
 - **An infinite z-normalization threshold is rejected** — `inf` was accepted and no window
   reached it, so every window became zeros (`cccc` on master; `daaa` in 2.1.0, which kept
   sub-threshold windows centred). Every function that takes `znorm_threshold` now raises
-  `ValueError: znorm_threshold must be > 0, got inf`, the message of a threshold <= 0, before
-  any work. The threshold must be finite and > 0; `-inf` and NaN were already rejected. The
-  entry below, as first written, said `inf` stays allowed.
+  `ValueError: znorm_threshold must be finite and > 0, got inf` before any work. The threshold
+  must be finite and > 0; `-inf` and NaN were already rejected. Every rejected value (0, a
+  negative value, NaN, `inf`) now gets this message, the text jmotif-sax and jmotif-R use; the
+  entry below, as first written, gave `must be > 0, got 0`, a text no release printed (2.1.0
+  checks no threshold and accepts all four). That entry also said `inf` stays allowed.
 - **The z-normalization threshold must be > 0** — saxpy has never checked the threshold's
   range (since the first `znorm`, 2017). At 0 or below, a flat window (SD 0) passed the
   `sd >= threshold` test and was divided by zero: `znorm` returned NaN and SAX gave the window
@@ -58,11 +60,11 @@ All notable changes to saxpy are documented here. This project adheres to
   `sax_type`), `find_discords_brute_force`, `find_discords_hotsax`, `find_discords_rra`,
   `series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`, `classify_series`,
   `classification_accuracy`, `cv_error` and `optimize_parameters` now raise
-  `ValueError: znorm_threshold must be > 0, got 0` for 0, a negative value or NaN, before any
-  work; `cv_error` raises where it returned 1.0 for `paa > win`. (`inf` was allowed here at
-  first; it is now rejected, see above.) Code that passed 0 now raises; a small positive
-  threshold keeps flat windows at zeros. No call in saxpy, its tests, the README or the notebooks passed 0, a
-  negative value or NaN. `tests/test_znorm_threshold.py` calls each function with 0, -0.0,
+  `ValueError: znorm_threshold must be finite and > 0, got 0` for 0, a negative value or NaN,
+  before any work; `cv_error` raises where it returned 1.0 for `paa > win`. (`inf` was allowed
+  here at first, and the message read `must be > 0`; see above.) Code that passed 0 now
+  raises; a small positive threshold keeps flat windows at zeros. No call in saxpy, its tests,
+  the README or the notebooks passed 0, a negative value or NaN. `tests/test_znorm_threshold.py` calls each function with 0, -0.0,
   -0.01, NaN and now `inf` (rejected) and with 0.01 (accepted).
 - **A window below the z-normalization threshold becomes zeros** — since 2019 (4e566ef),
   `znorm` returned the window minus its mean, unscaled, when its standard deviation was below

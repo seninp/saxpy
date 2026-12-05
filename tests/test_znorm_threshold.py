@@ -1,4 +1,4 @@
-"""The z-normalization threshold must be > 0 at every public entry point.
+"""The z-normalization threshold must be finite and > 0 at every public entry point.
 
 At 0 or below, a flat window (SD 0) passed the ``sd >= threshold`` test and was divided
 by zero; the NaN result mapped to the top letter (a flat window, w 20, PAA 4, alphabet 4,
@@ -84,7 +84,7 @@ ENTRY_POINTS = {
 @pytest.mark.parametrize("bad", BAD, ids=repr)
 @pytest.mark.parametrize("name", sorted(ENTRY_POINTS))
 def test_entry_point_rejects_threshold(name, bad):
-    with pytest.raises(ValueError, match=r"znorm_threshold must be > 0, got "):
+    with pytest.raises(ValueError, match=r"znorm_threshold must be finite and > 0, got "):
         ENTRY_POINTS[name](bad)
 
 
@@ -100,15 +100,15 @@ def test_entry_point_accepts_threshold(name, good):
     "bad, shown", [(0, "0"), (-0.01, "-0.01"), (math.nan, "nan"), (math.inf, "inf")]
 )
 def test_message_names_the_value(bad, shown):
-    with pytest.raises(ValueError, match=rf"^znorm_threshold must be > 0, got {shown}$"):
+    with pytest.raises(ValueError, match=rf"^znorm_threshold must be finite and > 0, got {shown}$"):
         znorm([1.0, 2.0, 3.0], bad)
 
 
 def test_infinite_threshold_rejected():
     """+Inf was allowed: no window reached it, so every window became zeros (``cccc``)."""
-    with pytest.raises(ValueError, match=r"^znorm_threshold must be > 0, got inf$"):
+    with pytest.raises(ValueError, match=r"^znorm_threshold must be finite and > 0, got inf$"):
         sax_by_chunking(SERIES, 4, 4, math.inf)
-    with pytest.raises(ValueError, match=r"^znorm_threshold must be > 0, got inf$"):
+    with pytest.raises(ValueError, match=r"^znorm_threshold must be finite and > 0, got inf$"):
         znorm(SERIES[:20], np.float64(np.inf))
     # the largest finite threshold is still accepted
     assert sax_by_chunking(SERIES, 4, 4, np.finfo(float).max) == "cccc"
@@ -141,5 +141,5 @@ BEFORE_ANY_WORK = {
 @pytest.mark.parametrize("bad", [0, math.inf], ids=repr)
 @pytest.mark.parametrize("name", sorted(BEFORE_ANY_WORK))
 def test_rejected_before_any_work(name, bad):
-    with pytest.raises(ValueError, match=rf"znorm_threshold must be > 0, got {bad}"):
+    with pytest.raises(ValueError, match=rf"znorm_threshold must be finite and > 0, got {bad}"):
         BEFORE_ANY_WORK[name](bad)
