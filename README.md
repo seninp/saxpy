@@ -429,6 +429,7 @@ assignment) follow the same rules in saxpy, jmotif-R, and Java:
 
   * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention; saxpy and Java compute it with the corrected two-pass formula `(sum(d²) - sum(d)² / n) / n`;
   * univariate z-normalization and PAA use left-to-right **sequential summation**, as jmotif-R (`_paa2`, `_znorm`) and Java (`TSProcessor.paa`, `TSProcessor.znorm`) do, rather than NumPy pairwise reductions, so a PAA segment mean near zero gets the same symbol in every implementation;
+    * discord distances are summed the same way: brute force, HOT-SAX and RRA add the squared differences left to right and take the square root last, as jmotif-sax (`EuclideanDistance`, `HOTSAXImplementation`) and GrammarViz RRA do, so brute-force and HOT-SAX distances have the bits of jmotif-sax master (e66ecee); saxpy sums a multi-dimensional window time point by time point, dimensions in order (jmotif-sax has no multi-dimensional discord search);
   * PAA uses **fractional** segment boundaries (a sample straddling a segment edge is split by overlap);
   * a value exactly on a breakpoint maps to the symbol **above** the cut;
   * distance-based discord search compares **z-normalized** subsequences; HOT-SAX and brute force break distance ties on the lowest index.
