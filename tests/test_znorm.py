@@ -168,7 +168,7 @@ _JAVA_ARITHMETIC_WINDOWS = [
 
 @pytest.mark.parametrize("window, threshold", _JAVA_ARITHMETIC_WINDOWS)
 def test_every_znorm_path_uses_the_java_arithmetic(window, threshold):
-    """znorm, RRA's _fast_znorm and each column of a 2-D window give the same bytes, and
+    """znorm, RRA's _fast_znorm and column 0 of a 2-D window give the same bytes, and
     those bytes are jmotif-sax TSProcessor.znorm's (computed here the way Java does)."""
     import math
 
