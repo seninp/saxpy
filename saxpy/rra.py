@@ -25,7 +25,7 @@ import numpy as np
 from saxpy.paa import paa as _paa
 from saxpy.repair import str_to_repair_grammar
 from saxpy.sax import sax_via_window
-from saxpy.znorm import _znorm_univariate
+from saxpy.znorm import _check_znorm_threshold, _znorm_univariate
 
 
 @dataclass
@@ -67,7 +67,8 @@ def _fast_znorm(x, znorm_threshold):
 
     The span cache (:class:`_SpanCache`) computes each span once per search, so the
     sequential loops cost little, and RRA distances use the same z-normalization,
-    threshold test and zeros rule as the rest of saxpy and jmotif-sax.
+    threshold test and zeros rule as the rest of saxpy and jmotif-sax. It does not
+    check ``znorm_threshold``: :func:`find_discords_rra`, its only entry point, has.
     """
     return _znorm_univariate(x, znorm_threshold)
 
@@ -304,7 +305,9 @@ def find_discords_rra(
         nr_strategy: numerosity-reduction strategy (``"none"``, ``"exact"``,
             ``"mindist"``); ``"none"`` (the default, matching the reference)
             keeps every window so positions stay contiguous.
-        znorm_threshold: the z-normalization variance threshold.
+        znorm_threshold: the z-normalization threshold: a window whose standard
+            deviation is below it becomes zeros. Must be > 0; 0, a negative
+            value or NaN raises ``ValueError``.
         num_discords: how many discords to report.
         random_state: seed for the phase-2 shuffle that orders the
             nearest-neighbour search. Defaults to ``0`` so RRA is deterministic
@@ -334,6 +337,7 @@ def find_discords_rra(
     across implementations, but the reported discord regions are: see
     :func:`saxpy.repair.str_to_repair_grammar`.
     """
+    _check_znorm_threshold(znorm_threshold)
     series = np.asarray(series, dtype=float)
     if win_size < 1:
         raise ValueError("win_size must be a positive integer.")

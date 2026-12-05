@@ -5,12 +5,17 @@ import math
 import numpy as np
 
 from saxpy.sax import sax_via_window
+from saxpy.znorm import _check_znorm_threshold
 
 
 def series_to_wordbag(
     series, win_size, paa_size, alphabet_size=3, nr_strategy="exact", znorm_threshold=0.01
 ):
-    """VSM implementation."""
+    """VSM implementation.
+
+    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
+    """
+    _check_znorm_threshold(znorm_threshold)
     sax = sax_via_window(
         series,
         win_size,
@@ -30,7 +35,11 @@ def series_to_wordbag(
 def manyseries_to_wordbag(
     series_npmatrix, win_size, paa_size, alphabet_size=3, nr_strategy="exact", znorm_threshold=0.01
 ):
-    """VSM implementation."""
+    """VSM implementation.
+
+    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
+    """
+    _check_znorm_threshold(znorm_threshold)
     frequencies = {}
 
     for row in series_npmatrix:
@@ -245,7 +254,10 @@ def train_tfidf(
     bag (:func:`manyseries_to_wordbag`); the bags are then TF*IDF-weighted
     (:func:`bags_to_tfidf`). Returns the tfidf structure ready for
     :func:`classify_series`.
+
+    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
     """
+    _check_znorm_threshold(znorm_threshold)
     bags = {
         label: manyseries_to_wordbag(
             np.asarray(series_list),
@@ -277,7 +289,10 @@ def classify_series(
     result is ambiguous and ``None`` is returned -- mirroring the Java
     classifier, which counts an all-equal result as a (forced) misclassification
     rather than letting dict order pick a winner.
+
+    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
     """
+    _check_znorm_threshold(znorm_threshold)
     test_bag = series_to_wordbag(
         series, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold
     )
@@ -301,7 +316,10 @@ def classification_accuracy(
     ``test_data`` is a ``{label: [series, ...]}`` mapping like the training
     data. Each series is classified with :func:`classify_series`; an ambiguous
     (``None``) prediction counts as incorrect.
+
+    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
     """
+    _check_znorm_threshold(znorm_threshold)
     correct = 0
     total = 0
     for true_label, series_list in test_data.items():
