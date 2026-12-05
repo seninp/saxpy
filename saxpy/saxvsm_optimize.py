@@ -27,6 +27,7 @@ from collections.abc import Sequence
 import numpy as np
 from scipy.optimize import direct
 
+from saxpy.impute import _impute_each
 from saxpy.saxvsm import (
     bags_to_tfidf,
     class_for_bag,
@@ -144,9 +145,9 @@ def cv_error(
         Numerosity-reduction strategy forwarded to the word-bag builders.
     znorm_threshold : float, optional
         Z-normalization threshold forwarded to the word-bag builders: a window
-        whose standard deviation is below it becomes zeros. Must be > 0; 0, a
-        negative value or NaN raises ``ValueError`` (before the ``paa > win``
-        and alphabet checks, which return 1.0).
+        whose standard deviation is below it becomes zeros. Must be finite and
+        > 0; 0, a negative value, NaN or ``inf`` raises ``ValueError`` (before
+        the ``paa > win`` and alphabet checks, which return 1.0).
     nfolds : int or None, optional
         ``None`` (default) or ``>= n_samples`` runs leave-one-out CV; otherwise
         runs ``nfolds`` random folds. Must be ``>= 2`` when given.
@@ -173,6 +174,7 @@ def cv_error(
     :func:`saxpy.saxvsm.bags_to_tfidf`.
     """
     _check_znorm_threshold(znorm_threshold)
+    train_data = _impute_each(train_data)
     win, paa, alphabet = _round_params(params)
 
     # Guard before any SAX call: paa>win would crash sax_via_window, and an
@@ -304,9 +306,10 @@ def optimize_parameters(
     ValueError
         If fewer than two unique labels are present (classification is
         undefined; SAX-VSM needs ``>= 2`` classes), or if ``znorm_threshold``
-        is not > 0 (0, negative or NaN).
+        is not finite and > 0 (0, negative, NaN or ``inf``).
     """
     _check_znorm_threshold(znorm_threshold)
+    train_data = _impute_each(train_data)
     labels = np.asarray(train_labels)
     if len(set(labels.tolist())) < 2:
         raise ValueError("optimize_parameters needs >= 2 classes in train_labels")

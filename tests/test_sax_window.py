@@ -196,12 +196,26 @@ def test_near_flat_noise_words_match_java(paa, alphabet, letter):
     assert dict(sax) == {letter * paa: list(range(51))}
 
 
-def test_nan_and_inf_windows_match_java():
-    """A window holding NaN or Inf has a NaN SD, so it z-normalizes to zeros and takes the
-    middle letter, as in Java; saxpy gave 'dddd' (NaN) and 'aaad' (Inf) before."""
+def test_inf_windows_match_java():
+    """A window holding Inf has a NaN SD, so it z-normalizes to zeros and takes the
+    middle letter, as in Java; saxpy gave 'aaad' before."""
     base = np.sin(np.arange(60) / 4.0)
-    for bad in (np.nan, np.inf, -np.inf):
+    for bad in (np.inf, -np.inf):
         series = base.copy()
         series[30] = bad
         sax = sax_via_window(series, 10, 4, 4, None, 0.01)
         assert sorted(sax["cccc"]) == list(range(21, 31))
+
+
+def test_nan_is_imputed_before_windowing():
+    """NaN is filled in by linear interpolation first, so the windows around it get the
+    words of the filled series. Before, they took the middle letter (and 'dddd' before
+    that), as a window with Inf still does."""
+    base = np.sin(np.arange(60) / 4.0)
+    series = base.copy()
+    series[30] = np.nan
+    filled = base.copy()
+    filled[30] = base[29] + (base[31] - base[29]) * 1.0 / 2.0
+    sax = sax_via_window(series, 10, 4, 4, None, 0.01)
+    assert sax == sax_via_window(filled, 10, 4, 4, None, 0.01)
+    assert not set(sax.get("cccc", [])) & set(range(21, 31))

@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 
+from saxpy.impute import _impute, _impute_each
 from saxpy.sax import sax_via_window
 from saxpy.znorm import _check_znorm_threshold
 
@@ -13,9 +14,11 @@ def series_to_wordbag(
 ):
     """VSM implementation.
 
-    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
+    ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
+    raises ``ValueError``.
     """
     _check_znorm_threshold(znorm_threshold)
+    series = _impute(series)
     sax = sax_via_window(
         series,
         win_size,
@@ -37,9 +40,11 @@ def manyseries_to_wordbag(
 ):
     """VSM implementation.
 
-    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
+    ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
+    raises ``ValueError``.
     """
     _check_znorm_threshold(znorm_threshold)
+    series_npmatrix = _impute_each(series_npmatrix)
     frequencies = {}
 
     for row in series_npmatrix:
@@ -255,9 +260,11 @@ def train_tfidf(
     (:func:`bags_to_tfidf`). Returns the tfidf structure ready for
     :func:`classify_series`.
 
-    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
+    ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
+    raises ``ValueError``.
     """
     _check_znorm_threshold(znorm_threshold)
+    labeled_data = {label: _impute_each(sl) for label, sl in labeled_data.items()}
     bags = {
         label: manyseries_to_wordbag(
             np.asarray(series_list),
@@ -290,9 +297,11 @@ def classify_series(
     classifier, which counts an all-equal result as a (forced) misclassification
     rather than letting dict order pick a winner.
 
-    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
+    ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
+    raises ``ValueError``.
     """
     _check_znorm_threshold(znorm_threshold)
+    series = _impute(series)
     test_bag = series_to_wordbag(
         series, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold
     )
@@ -317,9 +326,11 @@ def classification_accuracy(
     data. Each series is classified with :func:`classify_series`; an ambiguous
     (``None``) prediction counts as incorrect.
 
-    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
+    ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
+    raises ``ValueError``.
     """
     _check_znorm_threshold(znorm_threshold)
+    test_data = {label: _impute_each(sl) for label, sl in test_data.items()}
     correct = 0
     total = 0
     for true_label, series_list in test_data.items():
