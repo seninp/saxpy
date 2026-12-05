@@ -6,7 +6,7 @@ import numpy as np
 
 from saxpy.distance import squared_distances_t
 from saxpy.visit_registry import VisitRegistry
-from saxpy.znorm import znorm
+from saxpy.znorm import _check_znorm_threshold, znorm
 
 
 def find_discords_brute_force(
@@ -30,7 +30,10 @@ def find_discords_brute_force(
     single vectorized pass (no random visit order, no early abandoning), so there
     is no trajectory for a seed to influence. The returned discords are identical
     regardless of its value.
+
+    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
     """
+    _check_znorm_threshold(znorm_threshold)
     rng = random_state if isinstance(random_state, random.Random) else random.Random(random_state)
 
     discords = list()
