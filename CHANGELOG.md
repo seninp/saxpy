@@ -6,6 +6,21 @@ All notable changes to saxpy are documented here. This project adheres to
 ## [Unreleased]
 
 ### Changed
+- **The z-normalization threshold must be > 0** — saxpy has never checked the threshold's
+  range (since the first `znorm`, 2017). At 0 or below, a flat window (SD 0) passed the
+  `sd >= threshold` test and was divided by zero: `znorm` returned NaN and SAX gave the window
+  the top letter (20 equal values, PAA 4, a = 4: `dddd` at 0 and at -0.01, `cccc` at 0.01).
+  A NaN threshold failed every test and turned every window into zeros, so `0, 1, ..., 19`
+  gave `cccc` instead of `abcd`. `znorm`, `sax_by_chunking`, `sax_via_window` (every
+  `sax_type`), `find_discords_brute_force`, `find_discords_hotsax`, `find_discords_rra`,
+  `series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`, `classify_series`,
+  `classification_accuracy`, `cv_error` and `optimize_parameters` now raise
+  `ValueError: znorm_threshold must be > 0, got 0` for 0, a negative value or NaN, before any
+  work; `cv_error` raises where it returned 1.0 for `paa > win`. `inf` stays allowed and turns
+  every window into zeros. Code that passed 0 now raises; a small positive threshold keeps flat
+  windows at zeros. No call in saxpy, its tests, the README or the notebooks passed 0, a
+  negative value or NaN. `tests/test_znorm_threshold.py` calls each function with 0, -0.0,
+  -0.01 and NaN (rejected) and with 0.01 and `inf` (accepted).
 - **A window below the z-normalization threshold becomes zeros** — since 2019 (4e566ef),
   `znorm` returned the window minus its mean, unscaled, when its standard deviation was below
   `znorm_threshold`, and RRA's span normalization did the same. Flat and near-flat windows then

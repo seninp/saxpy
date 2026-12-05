@@ -5,8 +5,24 @@ import math
 import numpy as np
 
 
+def _check_znorm_threshold(znorm_threshold):
+    """Raise ValueError unless ``znorm_threshold`` is > 0 (``inf`` is allowed).
+
+    At 0 or below a flat window (SD 0) passes the ``sd >= threshold`` test and is
+    divided by zero, giving NaN; a NaN threshold fails every test. Every public
+    function that takes a threshold calls this before any work. The per-window
+    loops call :func:`znorm`, which checks again: about 50 ns against 6 us for
+    a 100-point window.
+    """
+    if not (znorm_threshold > 0):
+        raise ValueError(f"znorm_threshold must be > 0, got {znorm_threshold}")
+
+
 def _znorm_univariate(series, znorm_threshold):
     """Z-normalize a 1-D series with the arithmetic of jmotif-sax ``TSProcessor.znorm``.
+
+    Does not check ``znorm_threshold``: its callers (:func:`znorm` and RRA's
+    ``_fast_znorm``, reached only from :func:`saxpy.rra.find_discords_rra`) have.
 
     The mean and the sums are accumulated left to right, as in Java and jmotif-R.
     NumPy's ``mean`` / ``var`` use pairwise summation; on z-normalized windows whose
@@ -46,6 +62,9 @@ def _znorm_univariate(series, znorm_threshold):
 def znorm(series, znorm_threshold=0.01):
     """Znorm implementation.
 
+    ``znorm_threshold`` must be > 0 (``inf`` turns every series into zeros); 0, a
+    negative value or NaN raises ``ValueError``.
+
     >>> print(['{:0.2f}'.format(x) for x in znorm([1, 2, 3])])
     ['-1.22', '0.00', '1.22']
     >>> print(['{:0.2f}'.format(x) for x in znorm([3, 2, 1])])
@@ -65,6 +84,7 @@ def znorm(series, znorm_threshold=0.01):
     array([[-1., -1., -1.],
            [ 1.,  1.,  1.]])
     """
+    _check_znorm_threshold(znorm_threshold)
 
     series = np.array(series)
     original_series_shape = series.shape

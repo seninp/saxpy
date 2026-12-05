@@ -8,7 +8,7 @@ from sklearn.cluster import KMeans
 from saxpy.alphabet import cuts_for_asize
 from saxpy.paa import paa
 from saxpy.strfunc import idx2letter
-from saxpy.znorm import znorm
+from saxpy.znorm import _check_znorm_threshold, znorm
 
 
 def _symbol_index(num, cuts):
@@ -75,7 +75,11 @@ def is_mindist_zero(a, b):
 
 
 def sax_by_chunking(series, paa_size, alphabet_size=3, znorm_threshold=0.01):
-    """Simple chunking conversion implementation."""
+    """Simple chunking conversion implementation.
+
+    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
+    """
+    _check_znorm_threshold(znorm_threshold)
     paa_rep = paa(znorm(series, znorm_threshold), paa_size)
     cuts = cuts_for_asize(alphabet_size)
     return ts_to_string(paa_rep, cuts)
@@ -91,6 +95,8 @@ def sax_via_window(
     sax_type="unidim",
 ):
     """Simple via window conversion implementation.
+
+    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
 
     # SAX-ENERGY
     >>> sax_via_window([[1, 2, 3], [4, 5, 6]], win_size=1, paa_size=3, sax_type='energy', nr_strategy=None)['abc']
@@ -123,6 +129,7 @@ def sax_via_window(
     [1]
 
     """
+    _check_znorm_threshold(znorm_threshold)
 
     # Convert to numpy array.
     series = np.array(series)

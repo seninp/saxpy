@@ -171,6 +171,10 @@ PAA-reduces, and discretizes in one call:
     sax_by_chunking(np.array([-2., 0, 2, 0, -1, 1, 3, 1, 0]), paa_size=3, alphabet_size=3)
     # 'bbc'
 
+A window whose standard deviation is below `znorm_threshold` becomes zeros. The threshold must
+be > 0 here and in every function that takes one; 0, a negative value or NaN raises `ValueError`.
+`inf` is allowed and turns every window into zeros.
+
 ### 3.0 SAX conversion via a sliding window
 
 To find anomalous (discord) and recurrent (motif) patterns, a time series is usually converted

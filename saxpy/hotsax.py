@@ -4,7 +4,7 @@ import numpy as np
 
 from saxpy.distance import euclidean
 from saxpy.sax import sax_via_window
-from saxpy.znorm import znorm
+from saxpy.znorm import _check_znorm_threshold, znorm
 
 
 def find_discords_hotsax(
@@ -36,7 +36,10 @@ def find_discords_hotsax(
     unseeded behavior (a fresh, independently-seeded generator each call; the
     visit order, and only the visit order, is nondeterministic). The returned
     discords are identical either way.
+
+    ``znorm_threshold`` must be > 0; 0, a negative value or NaN raises ``ValueError``.
     """
+    _check_znorm_threshold(znorm_threshold)
     rng = (
         random_state
         if isinstance(random_state, np.random.Generator)
