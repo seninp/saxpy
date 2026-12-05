@@ -96,6 +96,19 @@ All notable changes to saxpy are documented here. This project adheres to
     another 14, 15 and 1. Left-to-right substitution alone accounts for 101, 17 and 5 of the
     span changes. Every Python result in jmotif-conformance keeps its pass or expected-failure
     status. RePair build time is unchanged (0.18 s for the 35,040-point dutch_power string).
+- **Brute force stops at NN distance 0** — since the first brute-force search (2017),
+  `find_discords_brute_force` went on when the best remaining nearest-neighbour distance was
+  0.0 and reported windows with an exact repeat as discords. Now that flat windows z-normalize
+  to zeros (above), every flat window has such a repeat: on two plateaus at 5 and 2 with 1e-4
+  noise (w = 10, 3 discords) brute force returned 32, then 0 and 10 at distance 0.0. It now
+  stops there, as jmotif-sax brute force does and as HOT-SAX and RRA already did, so it can
+  return fewer discords than asked for, or none. That series gives [32], as jmotif-sax master
+  (e66ecee) does in brute force and HOT-SAX (3.16227766016838), and 15 copies of one 20-point
+  pattern give [] where they gave window 0. Results change only where brute force reported a
+  0.0 discord; the 144 plateau runs (24 walks, three settings), the jmotif-conformance cases
+  and the README examples give the same results as before. README §4.0 says so.
+  `test_tie_break_prefers_lowest_index` expected window 0 at 0.0 on the repeated pattern; it
+  now checks the tie-break on two bumps whose windows 109 and 209 tie exactly.
 
 ### Fixed
 - **RRA compares zero-coverage runs at their own spans** — since 2.0.0, RRA stored each
@@ -142,6 +155,21 @@ All notable changes to saxpy are documented here. This project adheres to
   sdist still leaves `benchmarks/` out.
 - **README snippets run on their own** — four snippets needed names from earlier blocks; each
   now has its own imports and data loading.
+- **`"repeat"` mode and one-point windows** — a comment in `sax_via_window` now says why
+  `"repeat"` keeps the raw values of a one-point window: zeroing them would give k-means
+  identical vectors.
+
+### Tests
+- **Every z-normalization path is checked against jmotif-sax's arithmetic** —
+  `test_every_znorm_path_uses_the_java_arithmetic` compares `znorm`, RRA's span normalization
+  and one column of a 2-D window, byte for byte, with a Java-style loop on four windows found
+  by mutation testing. The suite let three changes through: RRA's span normalization reverted
+  to NumPy reductions, `var ** 0.5` for `math.sqrt`, and NumPy mean and SD per column of a
+  multi-dimensional window. Each now fails 1 to 3 of the new cases.
+- **Two tier-B RRA pins hold exactly again** — after the RePair and z-normalization changes
+  above, the ecg0606 NN distances at w = 100 and w = 120 differed from their pins in the last
+  bit and passed only through the 1e-12 tolerance. The pins now hold the current values
+  (0.052737154374302236 and 0.04701224418235895); the spans do not change.
 
 ## [2.1.0] — 2026-12-03
 

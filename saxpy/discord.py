@@ -19,6 +19,11 @@ def find_discords_brute_force(
     are broken deterministically on the lowest index, so the result is exact and
     reproducible.
 
+    The search stops when the best remaining nearest-neighbour distance is 0.0: every
+    remaining window then has an exact repeat (after z-normalization, flat windows are
+    all zeros), so it returns fewer than ``num_discords`` discords, or none. jmotif-sax
+    brute force and HOT-SAX stop there too.
+
     ``random_state`` is accepted for backward compatibility but is now **inert**:
     the search computes every candidate's exact nearest-neighbour distance with a
     single vectorized pass (no random visit order, no early abandoning), so there
@@ -43,7 +48,7 @@ def find_discords_brute_force(
     while len(discords) < num_discords:
         bestDiscord = find_best_discord_brute_force(series, win_size, globalRegistry, znorms)
 
-        if -1 == bestDiscord[0]:
+        if -1 == bestDiscord[0] or bestDiscord[1] == 0.0:
             break
 
         discords.append(bestDiscord)

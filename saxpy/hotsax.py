@@ -81,6 +81,8 @@ def find_discords_hotsax(
             series, win_size, global_registry, sax_data, magic_array, znorms, rng
         )
 
+        # best_so_far_distance starts at 0.0, so a window at NN distance 0.0 never
+        # becomes the best: the search stops there, as jmotif-sax HOT-SAX does.
         if -1 == best_discord[0]:
             break
 

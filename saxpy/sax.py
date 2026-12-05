@@ -174,7 +174,10 @@ def sax_via_window(
             # Subsection starting at this index.
             sub_section = series[i : i + win_size]
 
-            # Z-normalized subsection.
+            # Z-normalized subsection. A one-point window keeps its raw values here:
+            # 'repeat' clusters the per-dimension vectors with k-means, and zeroing every
+            # one-point window would give k-means identical vectors (one word, a
+            # ConvergenceWarning). jmotif-sax and jmotif-R have no 'repeat' mode.
             if win_size == 1:
                 zn = sub_section
             else:
