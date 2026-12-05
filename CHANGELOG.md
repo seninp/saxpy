@@ -71,9 +71,11 @@ All notable changes to saxpy are documented here. This project adheres to
   has been so since the first RePair port (2.0.0). When digrams tied for the highest
   frequency, saxpy took the one queued most recently. It now substitutes left to right, as
   Java GI `NewRepair` does, and among tied digrams takes the one that occurs first in the
-  current string. This tie rule is the one chosen for all three ports; Java GI and jmotif-R
-  still use hash-table order. The priority queue is now a heap ordered by (frequency, first
-  occurrence) instead of frequency buckets.
+  current string. This tie rule is the one chosen for all three ports, and Java GI (GI#35,
+  for 2.2.0) and jmotif-R (jmotif-R#54) now use it too; GI 2.1.1 and jmotif-R 1.3.3 break
+  ties in hash-table order, and the comparisons with Java below are against GI before GI#35.
+  The priority queue is now a heap ordered by (frequency, first occurrence) instead of
+  frequency buckets.
   Overlapping pairs still count towards a digram's frequency, as in Java (`a a a` still makes
   a rule used once).
   - On 300 tie-free inputs with 3 or more rules, saxpy now builds Java GI's grammar on all 300
@@ -85,8 +87,8 @@ All notable changes to saxpy are documented here. This project adheres to
     at w = 120 it stays [430, 551) and its NN distance goes from 0.048561 to 0.047012; at
     w = 150 it moves from [1283, 1458) to [2042, 2199) (Java [2042, 2198)); at w = 150, paa 7
     from [1006, 1175) to [1010, 1175) (Java [1008, 1175)). At w = 150 the SAX strings equal
-    Java's and the grammars first differ at a frequency tie, which Java breaks in hash order.
-    The README RRA example (paa 3, a 3) now gives [430, 531)
+    Java's and the grammars first differ at a frequency tie, which GI 2.1.1 breaks in hash
+    order. The README RRA example (paa 3, a 3) now gives [430, 531)
     first and [311, 418) second, where it gave [1722, 1870) and [430, 531). jmotif-conformance
     `rra_rw300_seed152_exact_tail` moves from [262, 300) to [268, 300), jmotif-R's span:
     `abcd accd` (first at token 38) and `aacd abcd` (first at 42) tie at frequency 4, and the
@@ -176,6 +178,12 @@ All notable changes to saxpy are documented here. This project adheres to
   1-D results are unchanged.
 
 ### Documentation
+- **RePair tie order in the docs** — the `saxpy/repair.py` module docstring, README §5.0, the
+  `tests/test_repair.py` docstring and the RePair entry above as first written said Java GI and
+  jmotif-R break frequency ties in hash order. On 2026-12-04, minutes before saxpy's change,
+  GI#35 changed GI's tie rule to first occurrence (GI already substituted left to right) and
+  jmotif-R#54 changed both; only GI 2.1.1 and jmotif-R 1.3.3 and earlier use hash order. All
+  four texts now say so.
 - **`span_cache_mb` table (README §6.0)** — re-measured in one run by the new
   `benchmarks/span_budget.py`, which also checks that every budget finds the same discords and
   can rewrite the table (`--update-readme`). The old "0 (off)" row came from an earlier
