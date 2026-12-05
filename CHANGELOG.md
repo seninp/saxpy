@@ -109,6 +109,36 @@ All notable changes to saxpy are documented here. This project adheres to
   and the README examples give the same results as before. README §4.0 says so.
   `test_tie_break_prefers_lowest_index` expected window 0 at 0.0 on the repeated pattern; it
   now checks the tie-break on two bumps whose windows 109 and 209 tie exactly.
+- **Discord distances are summed left to right, as in jmotif-sax** — HOT-SAX (since the first
+  release) and brute force and RRA (since 2.0.0) summed the squared differences with NumPy's
+  pairwise `np.sum` or BLAS `np.dot`. jmotif-sax `EuclideanDistance` and HOT-SAX, and GrammarViz
+  RRA, add them one at a time in order and then take the square root. The two orders round
+  differently in the last bit, and when several windows have NN distances within one ulp the
+  discord can move: on the issue #32 series (`np.tile` of 20 random values, a bump at 150) saxpy
+  returned window 141 and jmotif-sax 143. saxpy now sums left to right everywhere
+  (`saxpy.distance.euclidean`, and the new `squared_distances` and `squared_distances_t`), so
+  brute-force and HOT-SAX distances have the bits of jmotif-sax master (e66ecee). A
+  multi-dimensional window is summed time point by time point, dimensions in order; jmotif-sax
+  has no multi-dimensional discord search to follow.
+  - On 543 runs (181 seeded random walks, tiled patterns with bumps and walks with plateaus;
+    (w, paa, a) = (20, 4, 4), (30, 5, 5), (50, 4, 6); three discords), brute force and HOT-SAX
+    each now give jmotif-sax's positions and bit-equal distances on all 1,433 discords Java
+    reports. Before, the positions matched on 1,370 and the distances on 950; the walks kept
+    every position; the 63 moved discords were on the tiled, plateau and issue #32 series.
+  - Distances change in the last bit or two; discord positions change only at such near-ties.
+    The README examples keep their positions; three distances change in the last digit
+    (HOT-SAX 430: 5.2790800061718395, brute force 219: 5.563692399101612, RRA 430:
+    0.05258209490111305), and the first two now equal jmotif-sax's. Five jmotif-conformance
+    discord cases report a distance one ulp away and keep their positions and their pass
+    status (`rw300_seed64` now equals its golden value exactly). On the 543 runs RRA spans change in 5 with
+    `"none"` (plateau near-ties) and 0 with `"exact"` and `"mindist"`; only the distances
+    change in 201, 167 and 135.
+  - Speed (search time, README settings): brute force is faster on long series, where it now
+    adds one row of all windows per step instead of summing each window (0.55× at
+    n = 35,040, 0.63× at 21,600, 0.88× at 5,400, but 1.34× at 2,299). HOT-SAX takes
+    1.02–1.36× and RRA 1.09–1.21× as long, since a sequential sum is slower than `np.sum` or
+    `np.dot`. Peak memory is unchanged. The README performance tables show the new times; their
+    RRA distance calls, stale since the RePair change above, are measured again.
 
 ### Fixed
 - **RRA compares zero-coverage runs at their own spans** — since 2.0.0, RRA stored each

@@ -1,11 +1,49 @@
-"""Distance computation."""
+"""Distance computation.
+
+The discord searches sum squared differences one at a time, in order, and take the square root
+last, as jmotif-sax ``EuclideanDistance`` and GrammarViz RRA do, so their distances have the same
+bits as Java's. ``np.sum`` adds in pairs and can differ in the last bit, which is enough to change
+the discord when several windows are within one ulp of each other. A multi-dimensional window is
+flattened row-major: time point by time point, dimensions in order within each.
+"""
 
 import numpy as np
 
 
 def euclidean(a, b):
-    """Compute a Euclidean distance value."""
-    return np.sqrt(np.sum((a - b) ** 2))
+    """Compute a Euclidean distance value, summing the squared differences left to right."""
+    d = np.ravel(np.subtract(a, b))
+    if d.size == 0:
+        return np.float64(0.0)
+    return np.sqrt(np.add.accumulate(d * d)[-1])
+
+
+def squared_distances(windows, ref):
+    """Squared Euclidean distance from ``ref`` to each window in ``windows``, summed left to right.
+
+    ``windows`` has shape ``(k,) + ref.shape``; returns ``k`` values.
+    """
+    d = np.subtract(windows, ref).reshape(len(windows), -1)
+    d *= d
+    return np.add.accumulate(d, axis=1)[:, -1]
+
+
+def squared_distances_t(windows_t, ref):
+    """Like :func:`squared_distances`, for windows stored one per column.
+
+    ``windows_t`` has shape ``(m, k)``: column ``j`` is window ``j`` flattened; ``ref`` has ``m``
+    values. Each step adds one row of ``k`` values, so every window's sum runs left to right while
+    NumPy works across windows; on long series this is faster than ``squared_distances``.
+    """
+    ref = np.ravel(ref)
+    s = windows_t[0] - ref[0]
+    s *= s
+    t = np.empty_like(s)
+    for i in range(1, len(ref)):
+        np.subtract(windows_t[i], ref[i], out=t)
+        t *= t
+        s += t
+    return s
 
 
 def early_abandoned_euclidean(a, b, upper_limit):

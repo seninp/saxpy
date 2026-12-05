@@ -7,6 +7,7 @@ structural result -- the top discord covers the anomaly region, and RRA agrees
 with HOT-SAX on that region -- rather than exact start/end indices.
 """
 
+import math
 import os
 
 import numpy as np
@@ -278,3 +279,27 @@ def test_rra_stops_at_zero_nn_distance():
     discords = find_discords_rra(np.tile(pattern, 6), 20, 4, 4, num_discords=3)
     assert 1 <= len(discords) < 3
     assert all(d.nn_distance > 0 for d in discords)
+
+
+def test_normalized_distance_is_summed_left_to_right_as_in_grammarviz():
+    """GrammarViz RRA sums the squared differences left to right, takes the root, then
+    divides by the length; NumPy's dot product adds in another order (issue #32)."""
+    from saxpy.rra import _span_znorm
+
+    series = np.cumsum(np.random.default_rng(32).standard_normal(2000))
+    rng = np.random.default_rng(7)
+    n_dot_differs = 0
+    for _ in range(300):
+        len1, len2 = (int(v) for v in rng.integers(5, 200, size=2))
+        s1, s2 = (int(v) for v in rng.integers(0, 1800, size=2))
+        n = min(len1, len2)
+        za = _span_znorm(series, s1, s1 + len1, n, 0.01, None).tolist()
+        zb = _span_znorm(series, s2, s2 + len2, n, 0.01, None).tolist()
+        s = 0.0
+        for x, y in zip(za, zb, strict=True):
+            s += (x - y) * (x - y)
+        expected = math.sqrt(s) / n
+        assert _normalized_distance(s1, s1 + len1, s2, s2 + len2, series) == expected
+        d = np.subtract(za, zb)
+        n_dot_differs += float(np.sqrt(np.dot(d, d)) / n) != expected
+    assert n_dot_differs > 0

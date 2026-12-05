@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from saxpy.distance import euclidean
+from saxpy.distance import euclidean, squared_distances
 from saxpy.sax import sax_via_window
 from saxpy.znorm import _check_znorm_threshold, znorm
 
@@ -155,10 +155,10 @@ def find_best_discord_hotsax(
                 # NB: keep the vectorized euclidean here, NOT the element-wise
                 # early_abandoned_euclidean (audit #17). Its abandoning is a
                 # pure-Python per-element np.dot loop, ~47x slower per call than
-                # np.sqrt(np.sum(...)) on these win_size windows; unless it
+                # a NumPy call on these win_size windows; unless it
                 # abandons within the first ~2 elements it loses badly, and
                 # swapping it in made HOT-SAX ~3x slower overall. Measured, not
-                # assumed.
+                # assumed. euclidean() sums left to right, as jmotif-sax does.
                 dist = euclidean(cur_seq, znorms[next_pos])
                 distance_calls += 1
 
@@ -188,15 +188,15 @@ def find_best_discord_hotsax(
                 below best-so-far: exactly where the former one-call-per-
                 neighbour loop stopped, so nn_dist, the discords and
                 distance_calls are unchanged. Small first blocks keep the waste
-                low when the search abandons early, which is the common case."""
+                low when the search abandons early, which is the common case.
+                Each distance is summed left to right, with euclidean()'s bits."""
                 order = it_order[::-1]
                 start, block = 0, 16
                 while start < len(order):
                     idx = order[start : start + block]
-                    # flatten each window first: multi-dimensional windows are
-                    # (win_size, dims), and the distance spans every dimension
-                    sq = ((znorms[idx] - cur_seq) ** 2).reshape(len(idx), -1)
-                    dists = np.sqrt(np.sum(sq, axis=1))
+                    # a multi-dimensional (win_size, dims) window is flattened,
+                    # so the distance spans every dimension
+                    dists = np.sqrt(squared_distances(znorms[idx], cur_seq))
                     below = np.flatnonzero(dists < best_so_far_distance)
                     if below.size:
                         examined = int(below[0]) + 1
