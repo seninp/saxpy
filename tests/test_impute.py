@@ -124,8 +124,13 @@ HOLED = CLEAN.copy()
 HOLED[[0, 1, 30, 31, 32, 33, 34, 35, 70, 120, 121, 159]] = NAN
 FILLED = interpolate_nan(HOLED)
 
-HOLED_2D = np.column_stack([HOLED, HOLED[::-1]])
-FILLED_2D = np.column_stack([FILLED, FILLED[::-1]])
+# The second dimension is its own series with its own NaN runs. (A mirror of HOLED would
+# not do: interpolating a reversed run starts from the other end and can round differently,
+# and the mirrored windows are near-ties that the last bit decides.)
+_DIM2 = np.cos(np.arange(160) / 7.0) + np.random.default_rng(12).normal(0, 0.2, 160)
+_DIM2[[5, 6, 7, 64, 65, 140]] = NAN
+HOLED_2D = np.column_stack([HOLED, _DIM2])
+FILLED_2D = np.column_stack([FILLED, interpolate_nan(_DIM2)])
 
 TRAIN = {
     "a": [np.cumsum(_rng.normal(size=64)) for _ in range(3)],
