@@ -87,8 +87,8 @@ All notable changes to saxpy are documented here. This project adheres to
     at w = 120 it stays [430, 551) and its NN distance goes from 0.048561 to 0.047012; at
     w = 150 it moves from [1283, 1458) to [2042, 2199) (Java [2042, 2198)); at w = 150, paa 7
     from [1006, 1175) to [1010, 1175) (Java [1008, 1175)). At w = 150 the SAX strings equal
-    Java's and the grammars first differ at a frequency tie, which Java breaks in hash order.
-    The README RRA example (paa 3, a 3) now gives [430, 531)
+    Java's and the grammars first differ at a frequency tie, which GI 2.1.1 breaks in hash
+    order. The README RRA example (paa 3, a 3) now gives [430, 531)
     first and [311, 418) second, where it gave [1722, 1870) and [430, 531). jmotif-conformance
     `rra_rw300_seed152_exact_tail` moves from [262, 300) to [268, 300), jmotif-R's span:
     `abcd accd` (first at token 38) and `aacd abcd` (first at 42) tie at frequency 4, and the
@@ -178,11 +178,12 @@ All notable changes to saxpy are documented here. This project adheres to
   1-D results are unchanged.
 
 ### Documentation
-- **RePair tie order in `saxpy/repair.py`** — the module docstring, and the RePair entry above
-  as first written, said Java GI and jmotif-R break frequency ties in hash order. Both
-  switched to saxpy's rule (left to right, ties by first occurrence) on 2026-12-04, minutes
-  before saxpy did (GI#35, jmotif-R#54); only their releases up to GI 2.1.1 and jmotif-R 1.3.3
-  use hash order. Both texts now say so.
+- **RePair tie order in the docs** — the `saxpy/repair.py` module docstring, README §5.0, the
+  `tests/test_repair.py` docstring and the RePair entry above as first written said Java GI and
+  jmotif-R break frequency ties in hash order. On 2026-12-04, minutes before saxpy's change,
+  GI#35 changed GI's tie rule to first occurrence (GI already substituted left to right) and
+  jmotif-R#54 changed both; only GI 2.1.1 and jmotif-R 1.3.3 and earlier use hash order. All
+  four texts now say so.
 - **`span_cache_mb` table (README §6.0)** — re-measured in one run by the new
   `benchmarks/span_budget.py`, which also checks that every budget finds the same discords and
   can rewrite the table (`--update-readme`). The old "0 (off)" row came from an earlier

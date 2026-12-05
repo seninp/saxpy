@@ -309,9 +309,11 @@ RePair is lossless: expanding R0 reproduces the input, and R0 has no repeated di
 algorithm repeatedly replaces the most frequent digram with a new rule, taking its occurrences
 left to right: `a a a` becomes `R1 a`. When several digrams tie for the highest frequency,
 saxpy replaces first the one that occurs first in the string. Java GI also substitutes left to
-right, and on inputs without ties its grammars equal saxpy's. Java GI and jmotif-R break ties
-in hash-table order, so on tie-heavy inputs they can produce different rule ids and rule counts
-from the same SAX string. Treat `rule_id` as local to one implementation.
+right, and on inputs without ties its grammars equal saxpy's. Java GI master (for 2.2.0) and the
+jmotif-R development version break ties the same way. GI 2.1.1 and jmotif-R 1.3.3 and earlier
+break ties in hash-table order, so on tie-heavy inputs they can produce different rule ids and
+rule counts from the same SAX string; with those releases, treat `rule_id` as local to one
+implementation.
 
 ### 6.0 Time series discord discovery with RRA
 

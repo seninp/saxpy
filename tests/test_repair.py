@@ -1,10 +1,11 @@
 """Testing the RePair grammar inference implementation.
 
 saxpy substitutes a digram's occurrences left to right and breaks frequency ties on
-the first (leftmost) occurrence. Java GI substitutes left to right too, but breaks
-ties in hash order, and so does jmotif-R, so exact grammars are compared with Java
-only on inputs where no tie arises; elsewhere the tests check invariants
-(decompression round-trip, no repeated digram in R0) and a naive reference.
+the first (leftmost) occurrence. Java GI substitutes left to right too. The Java
+grammars below come from GI 676fe03, before GI#35, which broke ties in hash order (as
+GI 2.1.1 and jmotif-R 1.3.3 do), so exact grammars are compared with Java only on
+inputs where no tie arises; elsewhere the tests check invariants (decompression
+round-trip, no repeated digram in R0) and a naive reference.
 """
 
 import os
