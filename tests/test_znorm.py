@@ -148,3 +148,46 @@ def test_znorm_sd_equal_to_threshold_is_scaled(window, threshold):
     """The test is sd >= threshold: a window whose SD is exactly the threshold is
     scaled, not zeroed."""
     assert np.array_equal(znorm.znorm(window, threshold), np.array([-1.0, 1.0]))
+
+
+# Windows found by mutation testing: each catches one change to the z-normalization
+# arithmetic that the other tests let through.
+
+_JAVA_ARITHMETIC_WINDOWS = [
+    # RRA span normalization must use znorm's arithmetic: NumPy's pairwise mean gives a
+    # different last bit here (kills a _fast_znorm reverted to np.mean / np.dot).
+    ([123.39, 123.41000000000001] * 5, 0.01),
+    # SD within an ulp of the threshold: math.sqrt, not var ** 0.5, decides as Java does.
+    ([-0.49999999999999994, 0.49999999999999994] * 3, 0.5),
+    # A multi-dimensional column must use the univariate arithmetic, not np.mean / np.std.
+    ([-0.010000000000000005, 0.010000000000000005] * 5, 0.01),
+    # Constant at a large offset: zeros on every path.
+    ([83137397619541.31] * 10, 0.01),
+]
+
+
+@pytest.mark.parametrize("window, threshold", _JAVA_ARITHMETIC_WINDOWS)
+def test_every_znorm_path_uses_the_java_arithmetic(window, threshold):
+    """znorm, RRA's _fast_znorm and each column of a 2-D window give the same bytes, and
+    those bytes are jmotif-sax TSProcessor.znorm's (computed here the way Java does)."""
+    import math
+
+    from saxpy.rra import _fast_znorm
+
+    n = len(window)
+    mean = 0.0
+    for v in window:
+        mean += v
+    mean /= n
+    ss = sd_sum = 0.0
+    for v in window:
+        ss += (v - mean) * (v - mean)
+        sd_sum += v - mean
+    sd = math.sqrt(max(0.0, (ss - sd_sum * sd_sum / n) / n))
+    java = np.zeros(n) if not sd >= threshold else np.array([(v - mean) / sd for v in window])
+
+    x = np.array(window)
+    assert znorm.znorm(x, threshold).tobytes() == java.tobytes()
+    assert _fast_znorm(x, threshold).tobytes() == java.tobytes()
+    two_d = znorm.znorm(np.column_stack([x, x[::-1]]), threshold)
+    assert np.ascontiguousarray(two_d[:, 0]).tobytes() == java.tobytes()

@@ -285,7 +285,9 @@ brute-force search, `find_discords_brute_force(series, win_size, num_discords=2,
 
 In HOT-SAX, `random_state` fixes the search order, and with it the number of distance calls;
 the brute-force search accepts it but does not use it. The discords are the same for every
-seed, because ties are broken on the lowest index.
+seed, because ties are broken on the lowest index. Both searches stop when the best remaining
+nearest-neighbour distance is 0 (every remaining window has an exact repeat), as jmotif-sax
+does, so they can return fewer discords than asked for, or none.
 
 ### 5.0 Grammar inference with RePair
 

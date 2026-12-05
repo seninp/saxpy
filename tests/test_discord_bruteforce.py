@@ -81,14 +81,46 @@ def test_tie_break_is_deterministic_across_seeds():
 
 
 def test_tie_break_prefers_lowest_index():
-    """With every window identical (all NN distances 0.0), the deterministic
-    tie-break must return the lowest index, not a random one."""
+    """Two bumps of slightly different height on a periodic series: each bump window's
+    nearest neighbour is its twin at the other bump, so windows 109 and 209 tie exactly
+    at the largest NN distance. The deterministic tie-break must return the lower index
+    whatever the visit order."""
     series = np.tile(np.random.RandomState(0).randn(20), 15)
+    series[100:110] += 6.0
+    series[200:210] += 6.5
     for seed in (0, 7, 99):
-        random.seed(seed)
-        np.random.seed(seed)
-        discords = find_discords_brute_force(series, win_size=20, num_discords=1)
-        assert discords[0][0] == 0
+        discords = find_discords_brute_force(series, 20, num_discords=1, random_state=seed)
+        assert discords == [(109, pytest.approx(0.16708967011302436, abs=1e-12))]
+
+
+def test_exact_repeats_give_no_discord():
+    """With every window repeated exactly, every NN distance is 0.0 and there is no
+    discord: brute force and HOT-SAX return [], as jmotif-sax does. Until this change
+    brute force returned window 0 at distance 0.0."""
+    from saxpy.hotsax import find_discords_hotsax
+
+    series = np.tile(np.random.RandomState(0).randn(20), 15)
+    assert find_discords_brute_force(series, 20, num_discords=1) == []
+    assert find_discords_hotsax(series, 20, 1, 4, 4, random_state=0) == []
+
+
+def test_flat_plateaus_give_one_discord():
+    """Two near-flat plateaus z-normalize to zero vectors, so after the window that
+    straddles the step every remaining window has an exact repeat. jmotif-sax brute
+    force and HOT-SAX return the single discord 32 here; brute force used to add
+    windows 0 and 10 at distance 0.0."""
+    from saxpy.hotsax import find_discords_hotsax
+
+    rng = np.random.default_rng(777)
+    series = np.concatenate(
+        [5 + 1e-4 * rng.standard_normal(40), 2 + 1e-4 * rng.standard_normal(40)]
+    )
+    for discords in (
+        find_discords_brute_force(series, 10, 3),
+        find_discords_hotsax(series, 10, 3, 4, 4, random_state=0),
+    ):
+        assert [pos for pos, _ in discords] == [32]
+        assert discords[0][1] == pytest.approx(3.16227766016838, abs=1e-12)
 
 
 def test_no_infinite_distance_discords():
