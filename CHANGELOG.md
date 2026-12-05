@@ -44,8 +44,10 @@ All notable changes to saxpy are documented here. This project adheres to
   runs above, the jmotif-conformance cases pinned by the tests and the README examples do not
   change.
 - **An infinite z-normalization threshold is rejected** — `inf` was accepted and no window
-  reached it, so every window became zeros (`cccc` on master; `daaa` in 2.1.0, which kept
-  sub-threshold windows centred). Every function that takes `znorm_threshold` now raises
+  reached it, so every window became zeros on master (`cccc` for any input). 2.1.0 has no
+  threshold check; on the tests' series (`np.random.default_rng(7)`, a random walk of 120
+  points with a flat stretch at 40:60), `sax_by_chunking(series, 4, 4, inf)` gave `ddaa`.
+  Every function that takes `znorm_threshold` now raises
   `ValueError: znorm_threshold must be finite and > 0, got inf` before any work. The threshold
   must be finite and > 0; `-inf` and NaN were already rejected. Every rejected value (0, a
   negative value, NaN, `inf`) now gets this message, the text jmotif-sax and jmotif-R use; the
