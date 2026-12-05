@@ -155,3 +155,14 @@ def test_hotsax_multidimensional_matches_naive_search():
             )
             assert [p for p, _ in found] == [p for p, _ in expected]
             assert [d for _, d in found] == pytest.approx([d for _, d in expected], rel=1e-12)
+
+
+def test_nn_distance_is_summed_left_to_right_as_in_jmotif_sax():
+    """Issue #32: the NN distances of windows 141, 142 and 143 agree to within one ulp.
+    Summed left to right, as jmotif-sax does, 143 is the largest, and jmotif-sax (master
+    e66ecee) returns it; NumPy's pairwise sum tied the three and returned 141."""
+    s = np.tile(np.random.RandomState(0).randn(20), 15)
+    s[150:160] += 6.0
+    for random_state in (0, 1, 2):
+        found = find_discords_hotsax(s, 20, 1, 4, 4, random_state=random_state)
+        assert found == [(143, 5.552116792197815)]

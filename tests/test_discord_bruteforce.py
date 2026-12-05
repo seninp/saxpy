@@ -125,3 +125,10 @@ def test_brute_force_multidimensional_matches_naive_search():
     found = find_discords_brute_force(x, w, num_discords=2)
     assert [p for p, _ in found] == [p for p, _ in expected]
     assert [d for _, d in found] == pytest.approx([d for _, d in expected], rel=1e-12)
+
+
+def test_nn_distance_is_summed_left_to_right_as_in_jmotif_sax():
+    """Issue #32: the NN distances of windows 141, 142 and 143 agree to within one ulp.
+    Summed left to right, as jmotif-sax does, 143 is the largest, and jmotif-sax (master
+    e66ecee) returns it; NumPy's pairwise sum tied the three and returned 141."""
+    assert find_discords_brute_force(_tie_heavy_series(), 20, 1) == [(143, 5.552116792197815)]

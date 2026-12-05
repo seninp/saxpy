@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from saxpy.distance import euclidean
 from saxpy.paa import paa as _paa
 from saxpy.repair import str_to_repair_grammar
 from saxpy.sax import sax_via_window
@@ -167,8 +168,8 @@ def _normalized_distance(
         zb = _span_znorm(series, start2, end2, len2, znorm_threshold, cache)
         count = len2
 
-    diff = za - zb
-    return float(np.sqrt(np.dot(diff, diff)) / count)
+    # summed left to right, as GrammarViz RRAImplementation.euclideanDistance
+    return float(euclidean(za, zb) / count)
 
 
 def _find_best_rra_discord(

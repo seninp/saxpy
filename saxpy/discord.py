@@ -4,6 +4,7 @@ import random
 
 import numpy as np
 
+from saxpy.distance import squared_distances_t
 from saxpy.visit_registry import VisitRegistry
 from saxpy.znorm import znorm
 
@@ -57,9 +58,10 @@ def find_best_discord_brute_force(series, win_size, global_registry, znorms):
     """Find the single best discord among the not-yet-excluded candidates.
 
     The inner nearest-neighbour search is vectorized: for a candidate window,
-    ``((znorms - candidate) ** 2).reshape(n_windows, -1).sum(axis=1)`` is the
-    squared Euclidean distance to *every* window at once. The reshape flattens a
-    multi-dimensional ``(win_size, dims)`` window, so the sum spans every
+    :func:`saxpy.distance.squared_distances_t` gives the squared Euclidean
+    distance to *every* window at once, each summed left to right as in
+    jmotif-sax, so the distances have Java's bits. A multi-dimensional
+    ``(win_size, dims)`` window is flattened row-major, so the sum spans every
     dimension. Overlapping windows (within ``win_size`` of the
     candidate) are masked out, and the minimum gives the candidate's exact NN
     distance. This replaces the former per-neighbour Python loop over
@@ -74,6 +76,9 @@ def find_best_discord_brute_force(series, win_size, global_registry, znorms):
     n_windows = len(series) - win_size + 1
     index_arr = np.arange(n_windows)
 
+    # one column per window, so each step of squared_distances_t reads a contiguous row
+    znorms_t = np.ascontiguousarray(znorms.reshape(n_windows, -1).T)
+
     outer_registry = global_registry.clone()
 
     outer_idx = outer_registry.get_next_unvisited()
@@ -84,8 +89,7 @@ def find_best_discord_brute_force(series, win_size, global_registry, znorms):
         candidate_seq = znorms[outer_idx]
 
         # Exact NN distance to every non-overlapping window, vectorized.
-        # reshape so a multi-dimensional window (win_size, dims) sums over every dimension
-        sq_dists = ((znorms - candidate_seq) ** 2).reshape(n_windows, -1).sum(axis=1)
+        sq_dists = squared_distances_t(znorms_t, candidate_seq)
         sq_dists[np.abs(index_arr - outer_idx) < win_size] = np.inf
         nn_distance = float(np.sqrt(sq_dists.min()))
 
