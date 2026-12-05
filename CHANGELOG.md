@@ -182,7 +182,10 @@ All notable changes to saxpy are documented here. This project adheres to
   measurement (220 s on dutch_power; 176.7 s in the same run as the other rows).
 - **Benchmark scripts published** — `benchmarks/discord_bench.py` and `benchmarks/span_budget.py`
   are now in the repository, so the README's performance tables can be regenerated. The PyPI
-  sdist still leaves `benchmarks/` out.
+  sdist still leaves `benchmarks/` out. As first committed, `discord_bench.py` stopped at the
+  first HOT-SAX run with `RuntimeError: saxpy.hotsax changed shape`: it looked for HOT-SAX's
+  return line as it was before 2.1.0, which wraps the distance in `float()`. It now looks for
+  the current line.
 - **README snippets run on their own** — four snippets needed names from earlier blocks; each
   now has its own imports and data loading.
 - **`"repeat"` mode and one-point windows** — a comment in `sax_via_window` now says why
