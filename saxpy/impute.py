@@ -1,7 +1,7 @@
 """NaN imputation by linear interpolation, applied before any SAX or discord work.
 
-The rule is shared with jmotif-sax and jmotif-R, which compute it with the same
-arithmetic, so the three give bit-equal values.
+The rule is shared with jmotif-sax 2.1.0 and jmotif-R 1.4.0 (to be released), which compute it
+with the same arithmetic, so the three give bit-equal values.
 """
 
 import numpy as np
@@ -30,7 +30,7 @@ def _check_finite(x):
     """Raise ``ValueError`` naming the first ``inf`` or ``-inf`` in the array ``x``.
 
     The index is 0-based; a 2-D ``(time, dims)`` series gives ``(row, column)``. The
-    message is shared with jmotif-sax and jmotif-R.
+    message is shared with jmotif-sax 2.1.0 and jmotif-R 1.4.0 (to be released).
     """
     if x.dtype.kind != "f":
         return

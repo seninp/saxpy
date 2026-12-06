@@ -5,44 +5,48 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+## [2.2.0] — 2026-12-06
+
 ### Results change
-- **NaN values are filled in by linear interpolation,** by the rule shared with jmotif-sax and
-  jmotif-R, in every function that takes a raw series (not `znorm`, `paa` or `ts_to_string`).
-  Results change on series with NaN; series without NaN give the same results (#39).
+- **NaN values are filled in by linear interpolation,** by the rule of jmotif-sax 2.1.0 and
+  jmotif-R 1.4.0 (to be released), in every function that takes a raw series (not `znorm`, `paa`
+  or `ts_to_string`). Results change on series with NaN; series without NaN give the same
+  results (#39).
 - **`None` in a series is NaN** and is filled in: `sax_by_chunking([None, 1, 2, 3], 2)` gives
   the words of `[1, 1, 2, 3]`, where 2.1.0 gave `cc` (#42).
-- **A window whose standard deviation is below `znorm_threshold`, or NaN, becomes zeros,** as
-  in jmotif-sax, in `znorm`, the SAX conversions and the three searches; it was the window
-  minus its mean, unscaled. It gets the middle letter (above 0 for an even alphabet), and
-  discords change on series with flat stretches (#29).
-- **z-normalization uses the arithmetic of jmotif-sax 2.1.0 (to be released)** (sequential
-  sums, `var = (sum(d**2) - sum(d)**2 / n) / n` clamped at 0): a constant window at a large
-  offset such as 8.3e13 gets the middle letter, and elsewhere distances can move in the last
-  bit (#29).
+- **A window whose standard deviation is below `znorm_threshold`, or NaN, becomes zeros,** as in
+  jmotif-sax 2.1.0 and jmotif-R 1.4.0 (to be released), in `znorm`, the SAX conversions and the
+  three searches; it was the window minus its mean, unscaled. It gets the middle letter (above 0
+  for an even alphabet), and discords change on series with flat stretches (#29).
+- **z-normalization uses the arithmetic of jmotif-sax 2.1.0** (sequential sums, `var =
+  (sum(d**2) - sum(d)**2 / n) / n` clamped at 0): a constant window at a large offset such as
+  8.3e13 gets the middle letter, and elsewhere distances can move in the last bit (#29).
 - **A one-point window gets the middle letter** in `sax_via_window`'s `"unidim"` and
-  `"independent"` modes, as in jmotif-sax and jmotif-R; `"repeat"` keeps its raw values (#29).
+  `"independent"` modes, as in jmotif-sax 2.1.0 and jmotif-R 1.4.0 (to be released);
+  `"repeat"` keeps its raw values (#29).
 - **The alphabet cuts are the correctly rounded normal quantiles,** hard-coded;
   `scipy.stats.norm.ppf` was off by up to 7 ulp in 116 of the 190 cuts. No word changed in our
-  runs (13.5 million PAA values) (#43).
-- **No discord is reported below `DISCORD_TOLERANCE` (1e-9),** the rule and constant jmotif-sax
-  and jmotif-R use: the searches return the discords found before it, so brute force no longer
-  reports exact repeats at 0.0. Results change only where a search reported a discord below
-  1e-9 (#31, #39).
-- **RePair substitutes left to right,** as Java GI's `NewRepair` does, **and breaks frequency
-  ties on the first occurrence,** as Java GI (GI#35, for 2.2.0) and jmotif-R (jmotif-R#54) now
-  do; GI 2.1.1 and jmotif-R 1.3.3 break ties in hash-table order. Grammars change on most real
-  SAX strings, and RRA results with them (#30).
+  runs (13.5 million PAA values). jmotif-sax 2.1.0 and jmotif-R 1.4.0 (to be released)
+  hard-code the same 190 doubles (#43).
+- **No discord is reported below `DISCORD_TOLERANCE` (1e-9),** the rule and constant of
+  jmotif-sax 2.1.0 and jmotif-R 1.4.0 (to be released): the searches return the discords found
+  before it, so brute force no longer reports exact repeats at 0.0. Results change only where a
+  search reported a discord below 1e-9 (#31, #39).
+- **RePair substitutes left to right,** as Java GI 2.1.1's `NewRepair` does, **and breaks
+  frequency ties on the first occurrence,** as Java GI 2.2.0 (GI#35) and jmotif-R 1.4.0
+  (jmotif-R#54), both to be released, do; GI 2.1.1 and jmotif-R 1.3.3 break ties in hash-table
+  order. Grammars change on most real SAX strings, and RRA results with them (#30).
 - **RRA compares a candidate with every interval outside its exclusion zone;** it skipped
   intervals that start where an occurrence of its own rule starts, and could report the wrong
   discord. On ecg0606 (w = 100, PAA 4, alphabet 4, two discords) it computes 3.4% more
-  distances, and the README call takes 5–6% longer.
-  jmotif-R and GrammarViz make the same change in their next releases (#41).
+  distances, and the README call takes 5–6% longer. jmotif-R 1.4.0 (to be released) makes the
+  same change; GrammarViz plans it for a later release (#41).
 - **RRA reports a grammar-rule interval only if an interval of its own length starts outside
   its exclusion zone;** zero-coverage runs stay candidates. On 60 random walks the top discord
   changed in 1 with `"exact"`, 3 with `"mindist"` and none with `"none"` (#42).
 - **Discord distances are summed left to right,** so brute-force and HOT-SAX distances have the
-  bits of jmotif-sax at commit e66ecee. Distances change in the last bit or two, positions only
-  at near-ties. At the README settings, HOT-SAX takes up to 1.36× and RRA up to 1.21× as long;
+  bits of jmotif-sax 2.1.0. Distances change in the last bit or two, positions only at
+  near-ties. At the README settings, HOT-SAX takes up to 1.36× and RRA up to 1.21× as long;
   brute force is faster on long series and 1.34× as long at n = 2,299 (#34).
 - **SAX-VSM cosine sums run in sorted word order,** so distances, classifications and CV errors
   have the same bits in every Python process; two tied classes could come out in either order
@@ -52,14 +56,16 @@ All notable changes to saxpy are documented here. This project adheres to
   not change (#42).
 - **`load_ucr_data` keeps labels as written:** a whole number in decimal notation is normalized
   to its digits, now exactly, and other labels are kept (`1.5` and `1.50` are two classes);
-  every numeric label was rounded. jMotif Java truncates numeric labels, so its classes can
-  differ (#42).
+  every numeric label was rounded. jmotif-sax 2.1.0 truncates numeric labels, so its classes
+  can differ (#42).
 
 ### Now an error
 - **`inf` or `-inf` in a series, or a NaN fill that overflows:** `ValueError: series must be
-  finite, got Inf at index N` in every function that imputes NaN and in `interpolate_nan`.
-  jmotif-sax and jmotif-R use the same message; jmotif-sax and jmotif-R master compute and
-  check the fill the same way (#41, #43).
+  finite, got Inf at index N` in every function that imputes NaN and in `interpolate_nan`. 2.1.0
+  accepted it: for a 200-point random walk with `inf` at index 120, `sax_by_chunking(x, 8, 4)`
+  gave `aaaadaaa`, brute force returned `[]` with a `RuntimeWarning`, and HOT-SAX reported two
+  discords. jmotif-sax 2.1.0 and jmotif-R 1.4.0 (to be released) use the same message and
+  compute and check the fill the same way (#41, #43).
 - **A series with no valid value;** 2.1.0 returned words, empty discord lists or (RRA) a
   discord at `inf` (#39).
 - **A string in a series** (`series must be numeric, got 'nan' at index 0`); 2.1.0 parsed it
@@ -74,12 +80,12 @@ All notable changes to saxpy are documented here. This project adheres to
   every SAX and discord function (#41).
 - **A `win_size`** longer than the series, below 1, not an integer, `True` or `False`, in all
   three searches (#41).
-- **A bad `random_state`,** before any other work in all three searches: `ValueError` for a
-  negative int, `TypeError` for `True`, `False` and types other than those below (#42, #44).
+- **A bad `random_state`,** in all three searches before the series is imputed: `ValueError` for
+  a negative int, `TypeError` for `True`, `False` and types other than those below (#42, #44).
 - **A `num_discords` below 1 or not an int raises,** in all three searches before the series is
-  imputed: `ValueError: num_discords must be an int >= 1, got 0` for 0 or a negative int,
-  `TypeError` for `True`, `False` and a float. 2.1.0 returned `[]` below 1 and took `True` as 1
-  and `2.0` as 2 (#46).
+  imputed: `ValueError` for 0 or a negative int, naming the value
+  (`num_discords must be an int >= 1, got -1`), `TypeError` for `True`, `False` and a float.
+  2.1.0 returned `[]` below 1 and took `True` as 1 and `2.0` as 2 (#46).
 - **In `load_ucr_data`,** an infinite or NaN label in any spelling, and a series value that is
   not a number, naming the file and line (#42).
 - **Wrong-shape input,** with a message: `znorm` on a 3-D array, and `paa(..., "repeat")` or
@@ -122,7 +128,7 @@ All notable changes to saxpy are documented here. This project adheres to
   sdist); the sdist `.gitignore` comment is corrected; a comment says why `"repeat"` keeps
   one-point windows raw; notebook checkpoints are untracked (#27, #31, #36, #41, #44).
 - **Tests:** new tests kill an audit's 9 surviving mutants, check every z-normalization path
-  against jmotif-sax's arithmetic, and pin two tier-B RRA distances exactly (#31, #41, #44).
+  against jmotif-sax 2.1.0's arithmetic, and pin two tier-B RRA distances exactly (#31, #41, #44).
 
 Audit evidence, with numbers and reproductions: <https://github.com/seninp/saxpy/blob/master/notes/audit-2026-12.md>
 

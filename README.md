@@ -37,7 +37,7 @@ Install into a virtual environment:
     source ~/venvs/saxpy/bin/activate    # Windows: ~/venvs/saxpy\Scripts\activate
     python -m pip install -U pip
     pip install saxpy
-    python -c "import saxpy; print(saxpy.__version__)"
+    python -c "import saxpy; print(saxpy.__version__)"    # 2.2.0
 
 With [uv](https://docs.astral.sh/uv/), create and activate the venv the same way (or with
 `uv venv`), then run `uv pip install saxpy`; uv also refuses to install outside a virtual
@@ -314,7 +314,8 @@ seed, because ties are broken on the lowest index. Both searches, and RRA (§6.0
 best remaining nearest-neighbour distance is below `saxpy.DISCORD_TOLERANCE` (1e-9): every
 remaining window then has a repeat, exact or within rounding error. They can therefore return
 fewer discords than asked for, or none, and log one INFO line through `logging` when they stop
-there. jmotif-sax and jmotif-R use the same tolerance.
+there. jmotif-sax 2.1.0 (brute force and HOT-SAX) and jmotif-R 1.4.0 (to be released) use the
+same tolerance.
 
 ### 5.0 Grammar inference with RePair
 
@@ -331,9 +332,9 @@ compressed top-level string:
 RePair is lossless: expanding R0 reproduces the input, and R0 has no repeated digram. The
 algorithm repeatedly replaces the most frequent digram with a new rule, taking its occurrences
 left to right: `a a a` becomes `R1 a`. When several digrams tie for the highest frequency,
-saxpy replaces first the one that occurs first in the string. Java GI also substitutes left to
-right, and on inputs without ties its grammars equal saxpy's. Java GI master (for 2.2.0) and the
-jmotif-R development version break ties the same way. GI 2.1.1 and jmotif-R 1.3.3 and earlier
+saxpy replaces first the one that occurs first in the string. Java GI 2.1.1 also substitutes
+left to right, and on inputs without ties its grammars equal saxpy's. Java GI 2.2.0 and jmotif-R
+1.4.0 (both to be released) break ties the same way. GI 2.1.1 and jmotif-R 1.3.3 and earlier
 break ties in hash-table order, so on tie-heavy inputs they can produce different rule ids and
 rule counts from the same SAX string; with those releases, treat `rule_id` as local to one
 implementation.
@@ -461,33 +462,42 @@ port is planned. Use the [Java SAX library](https://github.com/jMotif/SAX) for E
 ## Cross-implementation alignment
 
 The lowest-level steps (z-normalization, PAA segment means, Gaussian breakpoints, symbol
-assignment) follow the same rules in saxpy, jmotif-R, and Java:
+assignment) follow the same rules in saxpy 2.2.0, jmotif-sax 2.1.0 (Java) and jmotif-R 1.4.0
+(to be released):
 
   * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention; saxpy and Java compute it with the corrected two-pass formula `(sum(d²) - sum(d)² / n) / n`;
   * univariate z-normalization and PAA use left-to-right **sequential summation**, as jmotif-R (`_paa2`, `_znorm`) and Java (`TSProcessor.paa`, `TSProcessor.znorm`) do, rather than NumPy pairwise reductions, so a PAA segment mean near zero gets the same symbol in every implementation;
-    * discord distances are summed the same way: brute force, HOT-SAX and RRA add the squared differences left to right and take the square root last, as jmotif-sax (`EuclideanDistance`, `HOTSAXImplementation`) and GrammarViz RRA do, so brute-force and HOT-SAX distances have the bits of jmotif-sax at commit e66ecee; saxpy sums a multi-dimensional window time point by time point, dimensions in order (jmotif-sax has no multi-dimensional discord search);
-  * NaN values are filled in by linear interpolation before any other work, with the same arithmetic (`x[i0] + (x[i1] - x[i0]) * (k - i0) / (i1 - i0)`, in that order), so the imputed values are bit-equal, and `inf` or `-inf` in a series is rejected first with the same message; jmotif-sax and jmotif-R add these rules in their next releases, and their released versions treat NaN and infinities otherwise;
+    * discord distances are summed the same way: brute force, HOT-SAX and RRA add the squared differences left to right and take the square root last, as jmotif-sax (`EuclideanDistance`, `HOTSAXImplementation`) and GrammarViz 3.0.7 RRA do, so brute-force and HOT-SAX distances have the bits of jmotif-sax 2.1.0; saxpy sums a multi-dimensional window time point by time point, dimensions in order (jmotif-sax has no multi-dimensional discord search);
+  * NaN values are filled in by linear interpolation before any other work, with the same arithmetic (`x[i0] + (x[i1] - x[i0]) * (k - i0) / (i1 - i0)`, in that order), so the imputed values are bit-equal, and `inf` or `-inf` in a series is rejected first with the same message; jmotif-sax 2.0.3 and jmotif-R 1.3.3 treat NaN and infinities otherwise;
   * PAA uses **fractional** segment boundaries (a sample straddling a segment edge is split by overlap);
   * a value exactly on a breakpoint maps to the symbol **above** the cut;
-  * distance-based discord search compares **z-normalized** subsequences; HOT-SAX and brute force break distance ties on the lowest index, and no search reports a discord whose nearest-neighbour distance is below 1e-9 (in jmotif-sax and jmotif-R from their next releases).
+  * distance-based discord search compares **z-normalized** subsequences; HOT-SAX and brute force break distance ties on the lowest index, and no search reports a discord whose nearest-neighbour distance is below 1e-9.
 
-One rule differs. A window whose standard deviation is below `znorm_threshold`, or is NaN,
-z-normalizes to zeros in saxpy and Java, so it gets the middle letter (for an even alphabet,
-the letter above 0). jmotif-R 1.3.3 keeps the window's raw values, so its words differ on flat
-windows.
+On a window whose standard deviation is below `znorm_threshold`, or is NaN, the three give
+zeros, so it gets the middle letter (for an even alphabet, the letter above 0). The breakpoints
+are the same 190 doubles, bit for bit: jmotif-sax 2.1.0 and jmotif-R 1.4.0 hard-code the
+literals saxpy has.
+
+The released jmotif-sax 2.0.3 and jmotif-R 1.3.3 do not follow all of these rules. Besides NaN
+and infinities, the differences include:
+
+  * neither has the 1e-9 tolerance: on 600 points of `sin(2πt/50)` with w = 50, their brute force and HOT-SAX report three discords at about 3e-14, where saxpy reports none;
+  * jmotif-sax 2.0.3 computes the standard deviation in one pass, so a window far from 0 can get other letters: `1e8 + [0, 0.01, 0.02, 0.03]` gives `bbcc` there and `abcd` in saxpy (PAA 4, alphabet 4);
+  * both have 7-digit cuts for alphabets 3 and 4 (`±0.4307273`, `±0.6744898`), so a PAA value between one of their cuts and saxpy's gets another letter;
+  * jmotif-R 1.3.3 keeps a flat window's raw values, and jmotif-sax 2.0.3 gives a window with a NaN standard deviation the first letter.
 
 Higher layers can differ in detail. RePair may assign different rule ids or counts when
 digram frequencies tie (§5.0). jmotif-R 1.3.3 substitutes RePair occurrences right to left,
 which can shift a variable-length RRA span by one index relative to saxpy and Java while
 overlapping the same HOT-SAX region, so the conformance tests check overlap rather than exact
-span boundaries. jmotif-R master substitutes left to right since jmotif-R#54, for its next
-release.
+span boundaries. jmotif-R 1.4.0 (to be released) substitutes left to right (jmotif-R#54).
 jmotif-R 1.3.3 and GrammarViz 3.0.x RRA skip every interval that starts where an already
 compared interval starts, as saxpy 2.1.0 did, so their RRA discords can differ from saxpy's
-(§6.0); both adopt the exclusion-zone rule and the same-length candidate rule in their next
-releases.
+(§6.0). jmotif-R 1.4.0 (to be released) adopts the exclusion-zone rule and the same-length
+candidate rule; GrammarViz plans both for a later release.
 
-SAX-VSM uses the same TF\*IDF weight in saxpy, jmotif-R, and Java `sax-vsm_classic`:
+SAX-VSM uses the same TF\*IDF weight in saxpy, jmotif-R (1.3.3 and 1.4.0) and Java
+`sax-vsm_classic` 2.1.2:
 **log1p term frequency, `ln(1 + tf)`, with a natural-log IDF, `ln(N / df)`**. In a
 cross-implementation study on CBF, Gun_Point, Coffee, Beef, OSULeaf, and Adiac, `log1p` tied or
 beat the SMART scheme (`1 + ln(tf)`, `log10` IDF, which `sax-vsm_classic` used before) at the
@@ -511,8 +521,8 @@ rows as real-world cost at that scale, not as a controlled scaling curve. Measur
 Ryzen 9 5950X (one core, Python 3.12, NumPy 2.5) with a standalone benchmark harness. The
 HOT-SAX timings include the blocked random-phase scan and the RRA timings the span cache, both
 new in 2.1.0 (see [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md)).
-The tables were measured on master after 2.1.0, so the RRA rows include the exclusion-zone
-changes listed in the CHANGELOG.
+The tables were measured between the 2.1.0 and 2.2.0 releases, so the RRA rows include the
+exclusion-zone changes listed in the CHANGELOG.
 
 ### Count distance calls, not seconds
 
@@ -585,8 +595,8 @@ it is the cache of z-normalized spans, which fills during the search and holds o
 distinct (span, compared length) pair. It is capped by `span_cache_mb` (default 256 MiB, so
 none of these rows hits the cap). With `span_cache_mb=0` RRA keeps no cache: its peak is then
 1.1 MiB on ecg0606 and 2.4 MiB on stdb_308 (the two longer rows were not measured; under
-`tracemalloc` each run takes over 10 minutes), and on master its search runs about 30–50 µs per
-distance, 4–7× slower. (The 6.6–8.8× in "What's new" compares 2.1.0 with 2.0.1.)
+`tracemalloc` each run takes over 10 minutes), and its search runs about 30–50 µs per distance,
+4–7× slower. (The 6.6–8.8× in "What's new" compares 2.1.0 with 2.0.1.)
 
 **SAX-VSM (Cylinder-Bell-Funnel, 30 train / 900 test; wall-clock best of 3):**
 
@@ -597,13 +607,22 @@ distance, 4–7× slower. (The 6.6–8.8× in "What's new" compares 2.1.0 with 2
 
 ## What's new
 
+**2.2.0** (December 2026, [PyPI](https://pypi.org/project/saxpy/)): the low-level rules of
+jmotif-sax 2.1.0 and jmotif-R 1.4.0 (to be released), and stricter input checks.
+
+  * NaN values are filled in by linear interpolation; `inf`, a series of NaN only and bad arguments raise an error.
+  * Flat windows z-normalize to zeros; the alphabet cuts are the correctly rounded normal quantiles.
+  * No discord is reported below `DISCORD_TOLERANCE` (1e-9). RePair breaks ties on the first occurrence, and RRA compares a candidate with every interval outside its exclusion zone.
+
+Results change on many inputs; see the [CHANGELOG](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md).
+
 **2.1.0** (December 2026, [PyPI](https://pypi.org/project/saxpy/)): faster discord search.
 
-  * HOT-SAX is 1.4–3.8× faster: the random-phase scan computes distances in blocks, with identical results on 1-D input. On multi-dimensional input the blocks kept the smallest per-dimension distance instead of the distance over the whole window, so 2.1.0's discords differ from 2.0.1's: on a 150 × 2 random walk (`default_rng(4242)`, w = 20, PAA 4, alphabet 4, `sax_type="independent"`) 2.0.1 gives (106, 7.535), (8, 6.827) and 2.1.0 gives (106, 4.117), (25, 3.624). Master computes the whole-window distance again; see the CHANGELOG.
+  * HOT-SAX is 1.4–3.8× faster: the random-phase scan computes distances in blocks, with identical results on 1-D input. On multi-dimensional input the blocks kept the smallest per-dimension distance instead of the distance over the whole window, so 2.1.0's discords differ from 2.0.1's: on a 150 × 2 random walk (`default_rng(4242)`, w = 20, PAA 4, alphabet 4, `sax_type="independent"`) 2.0.1 gives (106, 7.535), (8, 6.827) and 2.1.0 gives (106, 4.117), (25, 3.624). 2.2.0 computes the whole-window distance again; see the CHANGELOG.
   * RRA is 6.6–8.8× faster than in 2.0.1 (measured for the 2.1.0 release): it caches z-normalized spans for the whole search, with identical results. The new `span_cache_mb` argument (default 256 MiB) caps the cache's memory; see §6.0.
   * HOT-SAX returns plain `float` distances.
 
-Earlier releases and unreleased changes on master are in [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md).
+Earlier releases are in [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md).
 
 ## References
 
