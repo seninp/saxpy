@@ -127,7 +127,7 @@ def find_discords_brute_force(
     single vectorized pass (no random visit order, no early abandoning), so there
     is no trajectory for a seed to influence. The returned discords are identical
     regardless of its value. A negative int raises ``ValueError``, and any other type,
-    ``True`` and ``False`` included, ``TypeError``, before any other work.
+    ``True`` and ``False`` included, ``TypeError``, before the series is imputed.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
     raises ``ValueError``, and so does a ``win_size`` that is not an integer from 1 to

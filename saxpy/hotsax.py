@@ -44,8 +44,8 @@ def find_discords_hotsax(
     the historical unseeded behavior (a fresh, independently-seeded generator each
     call; the visit order, and only the visit order, is nondeterministic). The
     returned discords are identical either way. A negative int raises ``ValueError``,
-    and any other type, ``True`` and ``False`` included, ``TypeError``, before any other
-    work, as in brute force and RRA, which take a ``random.Random`` as well.
+    and any other type, ``True`` and ``False`` included, ``TypeError``, before the series
+    is imputed, as in brute force and RRA, which take a ``random.Random`` as well.
 
     The search stops when the best remaining nearest-neighbour distance is below
     :data:`saxpy.discord.DISCORD_TOLERANCE` (1e-9), as brute force does, so it can

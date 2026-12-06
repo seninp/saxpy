@@ -335,7 +335,7 @@ def find_discords_rra(
             trajectory, or ``None`` for an unseeded one. Only the distance-call count and
             search order depend on it; the reported discords do not. A negative int
             raises ``ValueError``, and any other type, ``True`` and ``False`` included,
-            ``TypeError``, before any other work.
+            ``TypeError``, before the series is imputed.
         span_cache_mb: memory budget, in MiB, for caching z-normalized spans
             during the search (default 256). RRA compares the same grammar
             spans many times; caching them makes the search 6-9x faster on the
