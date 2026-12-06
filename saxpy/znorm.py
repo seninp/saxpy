@@ -11,9 +11,10 @@ def _check_znorm_threshold(znorm_threshold):
     At 0 or below a flat window (SD 0) passes the ``sd >= threshold`` test and is
     divided by zero, giving NaN; a NaN threshold fails every test, and ``inf`` is
     reached by no window, so both would turn every window into zeros. Every rejected
-    value gets the same message, as in jmotif-sax and jmotif-R. Every public function that takes a threshold
-    calls this before any work. The per-window loops call :func:`znorm`, which
-    checks again: about 50 ns against 6 us for a 100-point window.
+    value gets the same message, as in jmotif-sax 2.1.0 and jmotif-R 1.4.0 (to be
+    released). Every public function that takes a threshold calls this before any work.
+    The per-window loops call :func:`znorm`, which checks again: about 50 ns against 6 us
+    for a 100-point window.
     """
     if not (0 < znorm_threshold < math.inf):
         raise ValueError(f"znorm_threshold must be finite and > 0, got {znorm_threshold}")
