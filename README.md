@@ -566,9 +566,9 @@ over the SAX word string, not the raw series.
 The brute-force cells of the first three rows were measured again one process at a time, pinned
 to one core with single-threaded BLAS, with the 1-minute load average below 2. The other cells,
 and the `span_cache_mb=0` figures below, come from a run at a 1-minute load of 6–12. A rerun of
-the HOT-SAX and RRA cells and the mitdbx_108 SAX cell at a load of 1.2–2.3 gave values 1–9%
-lower for the unmarked cells and 19–27% lower for the two marked ones (\*about 109 s and
-5.0 s). The other SAX via window cells and the RePair cells were not run again.
+the HOT-SAX and RRA cells, the mitdbx_108 SAX cell and the dutch_power brute-force cell, each
+started at a 1-minute load of 1.2–3.1, gave values 1–9% lower for the unmarked cells and 19–27%
+lower for the two marked ones (\*about 109 s and 5.0 s). The other SAX via window cells and the RePair cells were not run again.
 
 **Peak memory, MiB above baseline (`tracemalloc`):**
 
