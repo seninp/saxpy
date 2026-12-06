@@ -98,6 +98,8 @@ def test_rra_rejects_negative_span_cache_budget():
 
 def test_paa2_matches_reference():
     """_paa2 fractional-boundary PAA, pinned against jmotif C++ output."""
+    # atol 1e-12: the literals are the C++ output; saxpy.paa gives 4.000000000000001 and
+    # 6.285714285714285, one ulp away.
     np.testing.assert_allclose(
         _paa2([1, 2, 3, 4, 5, 6, 7], 3),
         [1.7142857142857142, 4.0, 6.285714285714286],
@@ -123,6 +125,7 @@ def test_paa2_equals_saxpy_paa():
     series = np.random.RandomState(1).randn(29)
     np.testing.assert_allclose(_paa2(list(series), 7), paa(list(series), 7), atol=1e-12)
     # Pinned against jmotif's C++ paa() (== _paa2 with the boundary fix).
+    # abs 1e-5: the C++ value is printed to 6 digits (saxpy gives -0.4541749393373129).
     assert _paa2(list(series), 7)[-1] == pytest.approx(-0.454175, abs=1e-5)
 
 
@@ -134,6 +137,8 @@ def test_normalized_distance_znorms_operands():
     (detect shape anomalies, not amplitude). [10,20,30] and [1,2,3] are both the
     linear ramp; raw distance would be large, z-normed distance is zero."""
     series = np.array([10.0, 20.0, 30.0, 1.0, 2.0, 3.0])
+    # abs 1e-12: the two ramps z-normalize to the same values only up to rounding (the
+    # distance is 0.0 on x86-64; the test is about shape, not bits).
     assert _normalized_distance(0, 3, 3, 6, series) == pytest.approx(0.0, abs=1e-12)
 
 
@@ -150,14 +155,16 @@ def test_rra_tier_b_exact_span_w100_seed0():
     substituted left to right."""
     top = find_discords_rra(_ecg(), 100, 4, 4, num_discords=1, random_state=0)[0]
     assert (top.start, top.end) == (431, 532)
-    assert top.nn_distance == pytest.approx(0.052737154374302236, abs=1e-12)
+    # Exact: the pin is the value's bits (0x1.b005d42a4b9fcp-5); a last-bit change fails.
+    assert top.nn_distance == 0.052737154374302236
 
 
 def test_rra_tier_b_exact_span_w120_seed0():
     """Tier-B exact span on ecg0606 (conformance rra_ecg_top_region_w120, seed=0)."""
     top = find_discords_rra(_ecg(), 120, 4, 4, num_discords=1, random_state=0)[0]
     assert (top.start, top.end) == (430, 551)
-    assert top.nn_distance == pytest.approx(0.04701224418235895, abs=1e-12)
+    # Exact: the pin is the value's bits (0x1.811fd268cb251p-5); a last-bit change fails.
+    assert top.nn_distance == 0.04701224418235895
 
 
 def test_rra_w150_p7_a4_no_zero_gap_top():

@@ -32,13 +32,14 @@ def find_discords_hotsax(
     broken deterministically on the lowest index. Results therefore do not
     depend on the RNG.
 
-    ``random_state`` makes the search *trajectory* reproducible too: pass an int
+    ``random_state`` makes the search *trajectory* reproducible too: pass an int >= 0
     (NumPy integers included) or a ``numpy.random.Generator`` to seed the shuffle, so
     the distance-call count is deterministic run-to-run. The default ``None`` keeps
     the historical unseeded behavior (a fresh, independently-seeded generator each
     call; the visit order, and only the visit order, is nondeterministic). The
-    returned discords are identical either way. Any other type raises ``TypeError``,
-    as in brute force and RRA, which take a ``random.Random`` as well.
+    returned discords are identical either way. A negative int raises ``ValueError``,
+    and any other type, ``True`` and ``False`` included, ``TypeError``, before any other
+    work, as in brute force and RRA, which take a ``random.Random`` as well.
 
     The search stops when the best remaining nearest-neighbour distance is below
     :data:`saxpy.discord.DISCORD_TOLERANCE` (1e-9), as brute force does, so it can

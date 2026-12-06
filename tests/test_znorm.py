@@ -15,6 +15,7 @@ def test_znorm():
     ts = array([-1.0, -2.0, -1.0, 0.0, 2.0, 1.0, 1.0, 0.0])
     z_thrsh = 0.001
     x_scaled = [x / 100.0 for x in ts]
+    # rel 1e-6: numpy's std and mean of the output round differently from znorm's sums.
     assert pytest.approx(1.0, 0.000001) == std(znorm.znorm(x_scaled, z_thrsh))
     assert pytest.approx(0.0, 0.000001) == mean(znorm.znorm(x_scaled, z_thrsh))
 
@@ -71,6 +72,8 @@ def test_znorm_just_above_threshold_is_unchanged():
     k = np.arange(10, dtype=float)
     window = 3.0 + k * (0.0101 / np.std(k))
     out = znorm.znorm(window, 0.01)
+    # The tolerances allow for numpy's mean, std and division rounding differently from
+    # znorm's sequential sums; the test is about scaling, not bits.
     assert pytest.approx(0.0, abs=1e-12) == mean(out)
     assert pytest.approx(1.0, rel=1e-9) == std(out)
     assert np.allclose(out, (window - window.mean()) / window.std(), rtol=1e-12, atol=1e-12)
@@ -131,6 +134,8 @@ def test_discords_compare_flat_windows_as_zeros():
         find_discords_hotsax(series, 10, 1, 4, 4, random_state=0)[0],
     ):
         assert pos == 32
+        # abs 1e-12: the literal is jmotif-sax's printed distance; saxpy's equals its bits on
+        # x86-64, and the test is about the position.
         assert dist == pytest.approx(3.16227766016838, abs=1e-12)
 
 

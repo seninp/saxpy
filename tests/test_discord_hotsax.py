@@ -31,6 +31,9 @@ def test_discord_distance_precision():
     dd = np.genfromtxt("data/ecg0606_1.csv", delimiter=",")
     discords = find_discords_hotsax(dd)
     assert [idx for idx, _ in discords] == [430, 318]
+    # atol 1e-9: catches a changed distance computation, not a last-bit change. The
+    # literals predate the left-to-right sums (#34), which give 5.2790800061718395 and
+    # 4.175756357308694, 8.9e-16 away.
     np.testing.assert_allclose(
         [dist for _, dist in discords],
         [5.279080006171839, 4.175756357308695],
@@ -169,7 +172,7 @@ def test_hotsax_multidimensional_matches_naive_search():
 
 def test_nn_distance_is_summed_left_to_right_as_in_jmotif_sax():
     """Issue #32: the NN distances of windows 141, 142 and 143 agree to within one ulp.
-    Summed left to right, as jmotif-sax does, 143 is the largest, and jmotif-sax (master
+    Summed left to right, as jmotif-sax does, 143 is the largest, and jmotif-sax (at commit
     e66ecee) returns it; NumPy's pairwise sum tied the three and returned 141."""
     s = np.tile(np.random.RandomState(0).randn(20), 15)
     s[150:160] += 6.0
@@ -193,7 +196,7 @@ _PLATEAU_WALK = os.path.join(os.path.dirname(__file__), "plat56.txt")
 def test_same_word_distances_are_summed_left_to_right_as_in_jmotif_sax(random_state):
     """Issue #32, HOT-SAX's same-word loop (euclidean() on windows with the candidate's SAX
     word). The three discords' NN distances lie within three ulps, and some are found in that
-    loop. jmotif-sax master (e66ecee) returns these windows and bits from both brute force and
+    loop. jmotif-sax at commit e66ecee returns these windows and bits from both brute force and
     HOT-SAX (w 30, PAA 5, alphabet 5). With np.sum in the same-word loop, the third discord
     becomes 62."""
     with open(_PLATEAU_WALK) as f:

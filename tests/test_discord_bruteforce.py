@@ -44,6 +44,9 @@ def test_discord_distance_precision():
     dd = np.genfromtxt("data/ecg0606_1.csv", delimiter=",")
     discords = find_discords_brute_force(dd[100:500], 100, 2)
     assert [idx for idx, _ in discords] == [73, 219]
+    # atol 1e-9: catches a changed distance computation, not a last-bit change. The
+    # literals predate the left-to-right sums (#34), which give 6.198555329625451 and
+    # 5.563692399101612, 1.8e-15 below them.
     np.testing.assert_allclose(
         [dist for _, dist in discords],
         [6.198555329625453, 5.563692399101614],
@@ -102,6 +105,8 @@ def test_tie_break_prefers_lowest_index():
     series[200:210] += 6.5
     for seed in (0, 7, 99):
         discords = find_discords_brute_force(series, 20, num_discords=1, random_state=seed)
+        # abs 1e-12: the test is about the tie-break position; the distance equals the
+        # literal's bits on x86-64.
         assert discords == [(109, pytest.approx(0.16708967011302436, abs=1e-12))]
 
 
@@ -132,6 +137,8 @@ def test_flat_plateaus_give_one_discord():
         find_discords_hotsax(series, 10, 3, 4, 4, random_state=0),
     ):
         assert [pos for pos, _ in discords] == [32]
+        # abs 1e-12: the literal is jmotif-sax's printed distance; saxpy's equals its bits on
+        # x86-64, and the test is about the position.
         assert discords[0][1] == pytest.approx(3.16227766016838, abs=1e-12)
 
 
@@ -172,6 +179,6 @@ def test_brute_force_multidimensional_matches_naive_search():
 
 def test_nn_distance_is_summed_left_to_right_as_in_jmotif_sax():
     """Issue #32: the NN distances of windows 141, 142 and 143 agree to within one ulp.
-    Summed left to right, as jmotif-sax does, 143 is the largest, and jmotif-sax (master
+    Summed left to right, as jmotif-sax does, 143 is the largest, and jmotif-sax (at commit
     e66ecee) returns it; NumPy's pairwise sum tied the three and returned 141."""
     assert find_discords_brute_force(_tie_heavy_series(), 20, 1) == [(143, 5.552116792197815)]

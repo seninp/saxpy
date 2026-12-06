@@ -172,8 +172,8 @@ def test_strings_in_sax_vsm_data_are_rejected():
     ],
 )
 def test_every_search_takes_none_an_int_or_a_generator(search):
-    """Before, brute force and RRA raised TypeError for a numpy Generator and, on Python
-    3.11 and later, for a NumPy integer such as np.int64(3)."""
+    """Before, on Python 3.11 and later, brute force and RRA raised TypeError for a numpy
+    Generator and for a NumPy integer such as np.int64(3)."""
     expected = search(0)
     for rs in (None, 7, np.int64(3), np.uint8(3), np.random.default_rng(3)):
         assert search(rs) == expected
@@ -231,6 +231,47 @@ def test_other_random_state_types_are_rejected(search):
     assert search(random.Random(1)) == search(0)
     with pytest.raises(TypeError, match=r"^random_state must be None, an int, a numpy"):
         search("seed")
+
+
+# --- ruling 58: negative and bool seeds ----------------------------------------------
+
+SEARCHES = {
+    "brute_force": lambda x, rs: find_discords_brute_force(x, 20, 2, random_state=rs),
+    "hotsax": lambda x, rs: find_discords_hotsax(x, 20, 2, 4, 4, random_state=rs),
+    "rra": lambda x, rs: find_discords_rra(x, 20, 4, 4, "none", 0.01, 2, random_state=rs),
+}
+
+
+@pytest.mark.parametrize("name", sorted(SEARCHES))
+@pytest.mark.parametrize("seed", [-1, -(2**40), np.int64(-1), np.int8(-3)])
+def test_a_negative_seed_is_rejected(name, seed):
+    """Before, HOT-SAX raised NumPy's 'expected non-negative integer' and brute force and
+    RRA ran, random.Random taking the absolute value."""
+    message = rf"^random_state must be an int >= 0, got {int(seed)}$"
+    with pytest.raises(ValueError, match=message):
+        SEARCHES[name](WALK, seed)
+
+
+@pytest.mark.parametrize("name", sorted(SEARCHES))
+def test_the_seed_is_checked_before_any_work(name):
+    """A series with no valid value would raise its own error during imputation."""
+    with pytest.raises(ValueError, match=r"^random_state must be an int >= 0, got -1$"):
+        SEARCHES[name](np.full(200, np.nan), -1)
+
+
+@pytest.mark.parametrize("name", sorted(SEARCHES))
+@pytest.mark.parametrize("seed", [True, False, np.True_])
+def test_a_bool_seed_is_rejected(name, seed):
+    """Before, True and False were seeds 1 and 0 in all three searches."""
+    with pytest.raises(TypeError, match=r"^random_state must be None, an int.*, got bool"):
+        SEARCHES[name](WALK, seed)
+
+
+@pytest.mark.parametrize("name", sorted(SEARCHES))
+def test_zero_and_large_seeds_still_work(name):
+    expected = SEARCHES[name](WALK, 0)
+    for rs in (0, np.uint64(2**63), 2**70):
+        assert SEARCHES[name](WALK, rs) == expected
 
 
 # --- SXP2-F21 -------------------------------------------------------------------------
