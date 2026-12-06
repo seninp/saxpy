@@ -333,6 +333,22 @@ def test_overflowing_gap_in_two_dimensions_names_row_and_column():
         sax_via_window(s, 2, 2, 3, None, sax_type="independent")
 
 
+OVERFLOW_ROW = [0.0] * 10 + [1.7e308, NAN, -1.7e308] + [0.0] * 10
+OVERFLOW_MESSAGE = r"^series must be finite, got -Inf at index 11$"
+
+
+def test_overflowing_gap_in_sax_vsm_data_is_rejected():
+    """SAX-VSM imputes each series on its own. cv_error returns 1.0 for paa > win before any
+    SAX work, so only the check after imputing each series can catch the gap there."""
+    rows = [list(np.random.default_rng(k).standard_normal(23).cumsum()) for k in range(5)]
+    data = np.array(rows + [OVERFLOW_ROW])
+    labels = np.array(["a"] * 3 + ["b"] * 3)
+    with pytest.raises(ValueError, match=OVERFLOW_MESSAGE):
+        cv_error(data, labels, (10, 20, 4))
+    with pytest.raises(ValueError, match=OVERFLOW_MESSAGE):
+        train_tfidf({"a": rows[:3], "b": rows[3:] + [OVERFLOW_ROW]}, 10, 4, 4)
+
+
 def test_large_finite_gap_is_filled():
     """A gap that does not overflow is filled as before: halfway between 8e307 and -8e307.
     ([1e308, nan, -1e308] overflows: the step -2e308 is beyond the largest double.)"""

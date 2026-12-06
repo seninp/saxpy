@@ -90,9 +90,9 @@ All notable changes to saxpy are documented here. This project adheres to
   (47, 4.472) and (73, 4.472), the distance of the zero window, instead of (48, 4.639) and
   (73, 4.565). The NaN entry below, as first written, said infinities are left as they are.
 - **A NaN gap whose fill overflows is rejected** — a gap between two finite values far
-  apart, as in `[1.7e308, nan, -1.7e308]`, overflowed in the interpolation, and
-  `interpolate_nan` returned `[1.7e308, -inf, -1.7e308]`; `[0, nan, nan, 1e308]` gave
-  `[0, 3.33e307, inf, 1e308]`. Every function that imputes NaN now raises
+  apart, as in `[1.7e308, nan, -1.7e308]`, overflowed in the interpolation. No release has
+  NaN imputation; on master, `interpolate_nan` returned `[1.7e308, -inf, -1.7e308]`, and
+  `[0, nan, nan, 1e308]` gave `[0, 3.33e307, inf, 1e308]`. Every function that imputes NaN now raises
   `ValueError: series must be finite, got -Inf at index 1` (or `Inf`), naming the first filled
   position that is not finite, counted from 0; a 2-D series gives `(row, column)`. A gap that
   fits, such as `[8e307, nan, -8e307]`, is still filled (`0.0`). Other imputed values keep
