@@ -524,15 +524,17 @@ Python the cost of one distance depends far more on how it is computed than on t
 
 | how one distance is computed | search time per distance |
 |---|---:|
-| brute force: a whole row of distances in one vectorized NumPy call | ~0.05–0.11 µs |
-| HOT-SAX: same-word neighbours one Python-level call each, the rest in growing blocks of one NumPy call | ~0.9–1.7 µs |
+| brute force: a whole row of distances in one vectorized NumPy call | ~0.05–0.1 µs |
+| HOT-SAX: same-word neighbours one Python-level call each, the rest in growing blocks of one NumPy call | ~0.7–2 µs |
 | RRA: variable-length spans, one Python-level call each; each span z-normalized and PAA-reduced once, then cached | ~6–10 µs |
 
-That spread of up to 185× per distance is larger than the differences between the algorithms
-at these sizes, so wall-clock time ranks implementation styles rather than algorithms. At
-n = 21,600, for example, RRA computes 0.12% of brute force's distances but takes 22% of its
-search time (10.8 s vs 49.5 s). Compare algorithms by distance calls; use wall-clock time to
-estimate how long a job takes in saxpy.
+That spread of up to about 200× per distance is larger than the differences between the
+algorithms at these sizes, so wall-clock time ranks implementation styles rather than
+algorithms. At n = 21,600, for example, RRA computes 0.12% of brute force's distances but takes
+about 20% of its search time (10.8 s vs 45.2 s). The per-distance figures and these ratios are
+rounded to one significant digit, because two cells below were measured on a loaded machine.
+Compare algorithms by distance calls; use wall-clock time to estimate how long a job takes in
+saxpy.
 
 **Distance calls** (share of brute force in parentheses):
 
@@ -546,7 +548,8 @@ estimate how long a job takes in saxpy.
 Brute force is O(n²) by construction. HOT-SAX and RRA are O(n²) only in the worst case; on
 these signals they compute 0.1–1.7% of brute force's distances.
 
-**Wall-clock, seconds, best of 6 (brute force: best of 3).** For the three discord searches
+**Wall-clock, seconds, best of 6 (brute force: best of 5 on ecg0606 and stdb_308, of 2 on
+mitdbx_108, of 3 on dutch_power).** For the three discord searches
 this is the search alone, the time spent inside the nearest-neighbour search. The setup before
 it (z-normalizing every window, building the SAX index or the RePair grammar) is listed
 separately as *prep*. SAX via window and RePair are the standalone building blocks; RePair runs
@@ -554,12 +557,16 @@ over the SAX word string, not the raw series.
 
 | n | dataset | SAX via window | RePair | brute-force search | HOT-SAX search | RRA search |
 |------:|------------|------:|------:|------:|------:|------:|
-| 2,299 | ecg0606 | 0.06 | 0.007 | 1.02 | 0.09 | 0.28 |
-| 5,400 | stdb_308 | 0.13 | 0.016 | 3.55 | 1.06 | 3.16 |
-| 21,600 | mitdbx_108 | 0.55 | 0.109 | 49.49 | 1.17 | 10.80 |
-| 35,040 | dutch_power | 0.88 | 0.195 | 149.66 | 6.19 | 32.44 |
+| 2,299 | ecg0606 | 0.06 | 0.007 | 0.91 | 0.09 | 0.28 |
+| 5,400 | stdb_308 | 0.13 | 0.016 | 3.43 | 1.06 | 3.16 |
+| 21,600 | mitdbx_108 | 0.55 | 0.109 | 45.21 | 1.17 | 10.80 |
+| 35,040 | dutch_power | 0.88 | 0.195 | 149.66\* | 6.19\* | 32.44 |
 | | *prep, all four lengths* | | | *0.02–0.24* | *0.07–1.13* | *0.07–1.22* |
 
+The brute-force cells of the first three rows were measured again one process at a time, pinned
+to one core with single-threaded BLAS, with the 1-minute load average below 2. \*The two marked
+cells were measured on a loaded machine and are high: a rerun at a 1-minute load of 1.2–2.3 gave
+about 109 s and 5.0 s.
 **Peak memory, MiB above baseline (`tracemalloc`):**
 
 | n | dataset | SAX via window | RePair | brute-force | HOT-SAX | RRA |
@@ -575,8 +582,8 @@ it is the cache of z-normalized spans, which fills during the search and holds o
 distinct (span, compared length) pair. It is capped by `span_cache_mb` (default 256 MiB, so
 none of these rows hits the cap). With `span_cache_mb=0` RRA keeps no cache: its peak is then
 1.1 MiB on ecg0606 and 2.4 MiB on stdb_308 (the two longer rows were not measured; under
-`tracemalloc` each run takes over 10 minutes), and its search runs about 32–49 µs per
-distance, 4.2–7.5× slower.
+`tracemalloc` each run takes over 10 minutes), and on master its search runs about 30–50 µs per
+distance, 4–7× slower. (The 6.6–8.8× in "What's new" compares 2.1.0 with 2.0.1.)
 
 **SAX-VSM (Cylinder-Bell-Funnel, 30 train / 900 test; wall-clock best of 3):**
 
@@ -589,8 +596,8 @@ distance, 4.2–7.5× slower.
 
 **2.1.0** (December 2026, [PyPI](https://pypi.org/project/saxpy/)): faster discord search.
 
-  * HOT-SAX is 1.4–3.8× faster: the random-phase scan computes distances in blocks, with identical results on 1-D input. On multi-dimensional input the blocks kept the smallest per-dimension distance instead of the distance over the whole window, so 2.1.0's discords differ from 2.0.1's: on a 150 × 2 random walk (`default_rng(4242)`, w = 20, `sax_type="independent"`) 2.0.1 gives (106, 7.535), (8, 6.827) and 2.1.0 gives (106, 4.117), (25, 3.624). Master computes the whole-window distance again; see the CHANGELOG.
-  * RRA is 6.6–8.8× faster: it caches z-normalized spans for the whole search, with identical results. The new `span_cache_mb` argument (default 256 MiB) caps the cache's memory; see §6.0.
+  * HOT-SAX is 1.4–3.8× faster: the random-phase scan computes distances in blocks, with identical results on 1-D input. On multi-dimensional input the blocks kept the smallest per-dimension distance instead of the distance over the whole window, so 2.1.0's discords differ from 2.0.1's: on a 150 × 2 random walk (`default_rng(4242)`, w = 20, PAA 4, alphabet 4, `sax_type="independent"`) 2.0.1 gives (106, 7.535), (8, 6.827) and 2.1.0 gives (106, 4.117), (25, 3.624). Master computes the whole-window distance again; see the CHANGELOG.
+  * RRA is 6.6–8.8× faster than in 2.0.1 (measured for the 2.1.0 release): it caches z-normalized spans for the whole search, with identical results. The new `span_cache_mb` argument (default 256 MiB) caps the cache's memory; see §6.0.
   * HOT-SAX returns plain `float` distances.
 
 Earlier releases and unreleased changes on master are in [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md).
