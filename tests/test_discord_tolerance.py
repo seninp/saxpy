@@ -63,9 +63,12 @@ def test_bump_is_found_and_the_search_stops_below_tolerance(name):
 def test_rra_stops_below_tolerance():
     """RRA: the first discord is real, the next two (1.1e-15 and 6.6e-16 before) are not.
     On BUMP the top discord starts at 192, as an exhaustive search over RRA's intervals
-    gives; before ruling 28 RRA missed its nearest neighbour and reported 205."""
+    gives; before ruling 28 RRA missed its nearest neighbour and reported 205. On REPEATED
+    the discord is [0, 53): the series start, whose closest interval of its length is out
+    of phase. Before ruling 36 it was [4, 253), the longest rule interval, which has no
+    interval of its length outside its exclusion zone."""
     found = _rra(REPEATED, 3)
-    assert [p for p, _ in found] == [4]
+    assert [p for p, _ in found] == [0]
     found = _rra(BUMP, 3)
     assert [p for p, _ in found] == [192, 0]
     assert all(d >= DISCORD_TOLERANCE for _, d in found)
@@ -106,6 +109,21 @@ def test_one_log_line_when_no_window_has_a_neighbour(name, caplog):
     ]
 
 
+def test_rra_logs_when_no_candidate_has_a_neighbour(caplog):
+    """With 'mindist' this walk keeps too few words for a repeated digram, so RePair builds
+    no rule; the one interval, the zero-coverage run [0, 300), has no neighbour outside
+    its zone. RRA returned [] without a word."""
+    x = np.random.default_rng(0).standard_normal(300).cumsum()
+    with caplog.at_level(logging.INFO, logger="saxpy"):
+        assert find_discords_rra(x, 30, 4, 4, "mindist", 0.01, 3) == []
+    records = [r for r in caplog.records if "no remaining candidate" in r.getMessage()]
+    assert [r.getMessage() for r in records] == [
+        "RRA: stopped after 0 of 3 discords: no remaining candidate has a neighbour "
+        "outside its exclusion zone"
+    ]
+    assert records[0].levelno == logging.INFO
+
+
 def test_distance_just_above_tolerance_is_reported():
     """The test is strict: a candidate at or above 1e-9 is still a discord. A repeat
     shifted by 2e-9 * N(0, 1) has NN distances of order 1e-8."""
@@ -134,11 +152,9 @@ def test_empty_result_at_distance_zero_logs_one_line(name, series, caplog):
     with caplog.at_level(logging.INFO, logger="saxpy"):
         found = ALL[name](EXACT_REPEATS[series])
     records = [r for r in caplog.records if "DISCORD_TOLERANCE" in r.getMessage()]
-    # RRA's variable-length spans of the tiled ramp include one that is not repeated
-    expected = 1 if (name, series) == ("rra", "tiled") else 0
-    assert len(found) == expected
+    assert found == []
     assert len(records) == 1
-    assert f"stopped after {expected} of 3 discords" in records[0].getMessage()
+    assert "stopped after 0 of 3 discords" in records[0].getMessage()
 
 
 def test_tolerance_is_strict():

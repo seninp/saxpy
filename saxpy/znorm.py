@@ -88,21 +88,18 @@ def znorm(series, znorm_threshold=0.01):
     _check_znorm_threshold(znorm_threshold)
 
     series = np.array(series)
-    original_series_shape = series.shape
+    if series.ndim > 2:
+        raise ValueError(
+            f"znorm takes a 1-D series or a 2-D (time, dims) array, got shape {series.shape}"
+        )
     is_multidimensional = (len(series.shape) > 1) and (series.shape[1] > 1)
     if not is_multidimensional:
         out = _znorm_univariate(series, znorm_threshold)
-        if len(original_series_shape) > 1 and original_series_shape[1] == 1:
+        if series.ndim == 2 and series.shape[1] == 1:
             out = out.reshape(-1, 1)
-        assert out.shape == original_series_shape
         return out
 
     # Each dimension is z-normalized on its own, with the univariate arithmetic.
-    out = np.column_stack(
+    return np.column_stack(
         [_znorm_univariate(series[:, j], znorm_threshold) for j in range(series.shape[1])]
     )
-
-    # Check on shape returned.
-    assert out.shape == original_series_shape
-
-    return out

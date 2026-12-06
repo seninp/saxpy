@@ -1,9 +1,14 @@
 import doctest
+import importlib
 import warnings
 
 from sklearn.exceptions import ConvergenceWarning
 
-from saxpy import alphabet, impute, paa, sax, znorm
+# saxpy.paa and saxpy.znorm are the functions, so the modules come from importlib
+alphabet, impute, paa, sax, znorm = (
+    importlib.import_module(f"saxpy.{name}")
+    for name in ("alphabet", "impute", "paa", "sax", "znorm")
+)
 
 
 def run_doctests(module):

@@ -273,12 +273,11 @@ def test_rra_never_reports_infinite_nn_distance():
 
 
 def test_rra_stops_at_zero_nn_distance():
-    """On an exactly repeated pattern later candidates have NN distance 0. An exact
-    repeat is not a discord, so the search stops there, as GrammarViz does."""
+    """On an exactly repeated pattern every candidate has an exact repeat (NN distance 0),
+    which is not a discord. Before ruling 36 one long rule interval with no interval of its
+    length outside its zone was reported first, at a distance resampling made up."""
     pattern = np.cumsum(np.random.default_rng(1).standard_normal(50))
-    discords = find_discords_rra(np.tile(pattern, 6), 20, 4, 4, num_discords=3)
-    assert 1 <= len(discords) < 3
-    assert all(d.nn_distance > 0 for d in discords)
+    assert find_discords_rra(np.tile(pattern, 6), 20, 4, 4, num_discords=3) == []
 
 
 def test_normalized_distance_is_summed_left_to_right_as_in_grammarviz():

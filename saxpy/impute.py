@@ -7,6 +7,25 @@ arithmetic, so the three give bit-equal values.
 import numpy as np
 
 
+def _as_float(series):
+    """``series`` as a new float array: ``None`` becomes NaN; a string raises ``ValueError``.
+
+    ``np.asarray(..., dtype=float)`` alone would parse ``"1.5"`` or ``"nan"``, so strings
+    are rejected before the conversion.
+    """
+    x = np.asarray(series)
+    if x.dtype.kind in "USO":
+        # as objects, so a list mixing numbers and a string names the string, not a number
+        # that asarray turned into text
+        objects = np.asarray(series, dtype=object)
+        for i, v in enumerate(objects.flat):
+            if isinstance(v, str | bytes):
+                pos = np.unravel_index(i, objects.shape)
+                where = int(pos[0]) if objects.ndim == 1 else tuple(int(j) for j in pos)
+                raise ValueError(f"series must be numeric, got {v!r} at index {where}")
+    return x.astype(float)
+
+
 def _check_finite(x):
     """Raise ``ValueError`` naming the first ``inf`` or ``-inf`` in the array ``x``.
 
@@ -32,14 +51,15 @@ def interpolate_nan(series):
     that order in double precision. Leading NaN take the first valid value and
     trailing NaN the last. The input is not modified.
 
-    Raises ``ValueError`` for a series that is not 1-D, that holds ``inf`` or ``-inf``
+    ``None`` counts as NaN. Raises ``ValueError`` for a series that holds a string, that is
+    not 1-D, that holds ``inf`` or ``-inf``
     (``series must be finite, got Inf at index N``, N 0-based, checked before any NaN),
     or that holds no valid value.
 
     >>> interpolate_nan([float("nan"), 1.0, float("nan"), float("nan"), 4.0, float("nan")])
     array([1., 1., 2., 3., 4., 4.])
     """
-    x = np.array(series, dtype=float)
+    x = _as_float(series)
     if x.ndim != 1:
         raise ValueError(f"interpolate_nan takes a 1-D series, got shape {x.shape}")
     _check_finite(x)
@@ -71,20 +91,19 @@ def _has_nan(x):
 
 
 def _impute(series):
-    """``series`` itself when it holds no NaN, else an imputed float copy.
+    """``series`` as a new float array, with NaN imputed.
 
-    Raises ``ValueError`` when the series holds ``inf`` or ``-inf`` (see
-    :func:`interpolate_nan`), with or without NaN. A 1-D series is imputed with :func:`interpolate_nan`; a 2-D ``(time, dims)`` series
-    one dimension (column) at a time. Any other shape is returned unchanged for the
-    caller's own checks to reject. Returning the input itself when there is nothing to
-    impute keeps results on valid input exactly as they were.
+    ``None`` counts as NaN. A string raises ``ValueError``, and so does ``inf`` or
+    ``-inf`` (see :func:`interpolate_nan`), with or without NaN. A 1-D series is imputed
+    with :func:`interpolate_nan`; a 2-D ``(time, dims)`` series one dimension (column) at
+    a time. Any other shape is returned as a float array for the caller's own checks.
     """
-    x = np.asarray(series)
+    x = _as_float(series)
     if x.ndim not in (1, 2):
-        return series
+        return x
     _check_finite(x)
     if not _has_nan(x):
-        return series
+        return x
     if x.ndim == 1:
         return interpolate_nan(x)
     return np.column_stack([interpolate_nan(x[:, j]) for j in range(x.shape[1])])
@@ -92,20 +111,12 @@ def _impute(series):
 
 def _impute_each(series_list):
     """Impute each item of a collection of 1-D series (SAX-VSM data: rows of a matrix,
-    or a list of series).
+    or a list of series, which may differ in length).
 
-    Returns ``series_list`` itself when no item holds NaN (an iterator comes back as a
-    list of its items), else a list in which each item with NaN is replaced by its
-    imputed float copy and the others are kept. Raises ``ValueError`` for an item that
-    holds ``inf`` or ``-inf``.
+    Returns a list with one float array per item, NaN imputed. ``None`` counts as NaN; a
+    string, ``inf`` or ``-inf`` in an item raises ``ValueError``.
     """
-    items = list(series_list)
-    for s in items:
-        _check_finite(np.asarray(s))
-    has_nan = [_has_nan(np.asarray(s)) for s in items]
-    if not any(has_nan):
-        return items if iter(series_list) is series_list else series_list
-    return [
-        interpolate_nan(np.atleast_1d(np.squeeze(np.asarray(s)))) if bad else s
-        for s, bad in zip(items, has_nan, strict=True)
-    ]
+    items = [_as_float(s) for s in series_list]
+    for x in items:
+        _check_finite(x)
+    return [interpolate_nan(np.atleast_1d(np.squeeze(x))) if _has_nan(x) else x for x in items]

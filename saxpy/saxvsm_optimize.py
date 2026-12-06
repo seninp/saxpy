@@ -28,6 +28,7 @@ import numpy as np
 from scipy.optimize import direct
 
 from saxpy.impute import _impute_each
+from saxpy.sax import _check_strategy
 from saxpy.saxvsm import (
     bags_to_tfidf,
     class_for_bag,
@@ -122,7 +123,7 @@ def cv_error(
     nr_strategy: str = "exact",
     znorm_threshold: float = 0.01,
     nfolds: int | None = None,
-    random_state: int | None = None,
+    random_state: int | None = 0,
     tf_scheme: str = "log1p",
 ) -> float:
     """Mean cross-validation classification error of SAX-VSM on the TRAIN set.
@@ -152,8 +153,10 @@ def cv_error(
         ``None`` (default) or ``>= n_samples`` runs leave-one-out CV; otherwise
         runs ``nfolds`` random folds. Must be ``>= 2`` when given.
     random_state : int or None, optional
-        Seed for the fold shuffle (reproducible CV). Default ``None`` keeps the
-        historical unseeded behavior, matching saxpy's discord convention.
+        Seed for the k-fold shuffle. The default ``0`` gives the same folds on every
+        call, so DIRECT compares every point under one split; pass another int for
+        other folds, or ``None`` for new unseeded folds on each call. LOOCV does not
+        shuffle, so it ignores the seed.
 
     Returns
     -------
@@ -174,6 +177,7 @@ def cv_error(
     :func:`saxpy.saxvsm.bags_to_tfidf`.
     """
     _check_znorm_threshold(znorm_threshold)
+    _check_strategy(nr_strategy)
     train_data = _impute_each(train_data)
     win, paa, alphabet = _round_params(params)
 
@@ -251,7 +255,7 @@ def optimize_parameters(
     nr_strategy: str = "exact",
     znorm_threshold: float = 0.01,
     nfolds: int | None = None,
-    random_state: int | None = None,
+    random_state: int | None = 0,
     tf_scheme: str = "log1p",
     max_iter: int = 10,
     max_fun: int | None = None,
@@ -290,7 +294,8 @@ def optimize_parameters(
         Forwarded to ``scipy.optimize.direct`` (as ``maxiter``, ``maxfun``,
         ``locally_biased``, ``f_min``).
     nr_strategy, znorm_threshold, nfolds, random_state, tf_scheme
-        Forwarded to :func:`cv_error`.
+        Forwarded to :func:`cv_error`. ``random_state`` defaults to ``0``, so every
+        k-fold evaluation uses the same folds.
 
     Returns
     -------
@@ -309,6 +314,7 @@ def optimize_parameters(
         is not finite and > 0 (0, negative, NaN or ``inf``).
     """
     _check_znorm_threshold(znorm_threshold)
+    _check_strategy(nr_strategy)
     train_data = _impute_each(train_data)
     labels = np.asarray(train_labels)
     if len(set(labels.tolist())) < 2:
