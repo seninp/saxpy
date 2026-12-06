@@ -5,7 +5,7 @@ import numpy as np
 from saxpy.discord import _below_tolerance, _check_win_size
 from saxpy.distance import euclidean, squared_distances
 from saxpy.impute import _impute
-from saxpy.sax import sax_via_window
+from saxpy.sax import _check_strategy, sax_via_window
 from saxpy.znorm import _check_znorm_threshold, znorm
 
 
@@ -48,6 +48,7 @@ def find_discords_hotsax(
     the series length.
     """
     _check_znorm_threshold(znorm_threshold)
+    _check_strategy(None, sax_type)
     series = _impute(series)
     _check_win_size(win_size, len(series))
     rng = (

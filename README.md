@@ -67,13 +67,14 @@ With the venv activated, run in Python:
     print("RRA spans:", len(rra))           # 1
 
 The examples below (§1–§7) mostly import from submodules (`from saxpy.znorm import znorm`).
-Both styles work, except for the two names in the next section.
+Both styles work.
 
 ### Import cheat sheet
 
-Most functions are re-exported from the top-level package (`from saxpy import …`). Two
-names, **`znorm`** and **`paa`**, are also submodule names, so `from saxpy import znorm`
-returns the module; import those two from their modules:
+Every function in the table is also re-exported from the top-level package
+(`from saxpy import …`). **`saxpy.znorm`** and **`saxpy.paa`** are the functions, also after
+a submodule import; the modules are `importlib.import_module("saxpy.znorm")` and
+`importlib.import_module("saxpy.paa")`.
 
 | Task | Import |
 |------|--------|
@@ -89,8 +90,7 @@ returns the module; import those two from their modules:
 | SAX-VSM bags / TF·IDF | `from saxpy.saxvsm import series_to_wordbag, manyseries_to_wordbag, bags_to_tfidf, cosine_distance` |
 | DIRECT parameter search | `from saxpy.saxvsm_optimize import optimize_parameters, cv_error` |
 
-Attribute access (`import saxpy`, then `saxpy.find_discords_hotsax`) works for every row
-except `znorm` and `paa`.
+Attribute access (`import saxpy`, then `saxpy.find_discords_hotsax`) works for every row.
 
 ## Development from source
 
@@ -180,7 +180,9 @@ NaN values are filled in before any other work by `sax_by_chunking`, `sax_via_wi
 `manyseries_to_wordbag`, `train_tfidf`, `classify_series`, `classification_accuracy`, `cv_error`
 and `optimize_parameters`: a run of NaN between two valid values becomes the straight line
 between them, and leading and trailing NaN take the nearest valid value. The caller's array is
-not changed; a series with no valid value raises `ValueError`. The building blocks `znorm`,
+not changed; a series with no valid value raises `ValueError`. The series is converted to a
+float array first: `None` counts as NaN, and a string raises `ValueError: series must be
+numeric, got 'nan' at index 0`. The building blocks `znorm`,
 `paa` and `ts_to_string` do not impute: they take the values as given. The same functions
 reject `inf` and `-inf` before imputing, with `ValueError: series must be finite, got Inf at
 index N` (or `-Inf`; N counts from 0, and a 2-D series gives `(row, column)`).
@@ -242,10 +244,12 @@ Most of the algorithms below build on `sax_via_window`. Its full signature:
     def sax_via_window(series, win_size, paa_size, alphabet_size=3,
                        nr_strategy='exact', znorm_threshold=0.01, sax_type='unidim')
 
-`nr_strategy` is the numerosity reduction strategy (`'exact'`, `'mindist'`, or `None`), which
-collapses runs of identical or near-identical consecutive words. `sax_type` selects the
-per-window strategy: `'unidim'` (the default, for 1-D series) or one of the three
-multi-dimensional modes below.
+`nr_strategy` is the numerosity reduction strategy, which collapses runs of identical or
+near-identical consecutive words: `'exact'`, `'mindist'`, or `'none'` / `None` to keep every
+window. `sax_type` selects the per-window strategy: `'unidim'` (the default, for 1-D series)
+or one of the three multi-dimensional modes below, `'energy'`, `'repeat'` and
+`'independent'`. Any other value raises `ValueError` listing the accepted ones; the test is
+exact, so `'EXACT'` is an error.
 
 ### 3.1 Multi-dimensional SAX (SAX-ENERGY / SAX-REPEAT / SAX-INDEPENDENT)
 
@@ -354,7 +358,13 @@ nearest-neighbour distance:
 
 `nn_distance` is computed between z-normalized subsequences, so RRA, like HOT-SAX, compares
 shapes. A candidate's neighbours are all the other rule intervals whose start lies outside its
-exclusion zone, `[start - length, end)`, whatever their rule or length. The rarest-first search
+exclusion zone, `[start - length, end)`, whatever their rule or length. A grammar-rule interval
+is a candidate only if an interval of its own length starts outside that zone; otherwise its
+nearest neighbour would be a shorter or longer interval resampled to its length. Uncovered
+stretches (rule `-1`) are always candidates. On a periodic series this means the reported
+discord, if any, is the closest same-length match that is out of phase: for
+`sin(2 * pi * t / 50)` (600 points, w 50, PAA 4, alphabet 4, `"none"`) RRA reports [0, 51) at
+0.0179, whose closest interval of length 51, [301, 352), is one sample out of phase. The rarest-first search
 abandons a candidate only once it has a neighbour closer than the best discord so far, so the
 reported discords and their `nn_distance` are exact for the candidate set and do not depend on
 the search order or `random_state`. The signature:
@@ -435,7 +445,10 @@ jmotif-R README. On the same CBF training set as §7.0:
     # {'window_size': 65, 'paa_size': 12, 'alphabet_size': 4,
     #  'cv_error': 0.0, 'evaluations': [...], 'nfev': 11}
 
-`optimize_parameters` is deterministic for a fixed `random_state`. The CV objective is also
+`optimize_parameters` is deterministic: `random_state` (default `0`) fixes the k-fold
+split, so every evaluation uses the same folds; leave-one-out CV (the default, `nfolds=None`)
+does not shuffle. Pass `random_state=None` for new unseeded folds on each evaluation. The CV
+objective is also
 available as `cv_error(train_data, train_labels, params, ...)` for scoring a single parameter
 point. Run independently, saxpy, jmotif-R, and Java each pick their own optimum and reach the
 same test accuracy on the datasets we checked (CBF, Coffee, Gun_Point, Beef).
@@ -469,7 +482,8 @@ shift a variable-length RRA span by one index relative to saxpy and Java while o
 same HOT-SAX region, so the conformance tests check overlap rather than exact span boundaries.
 jmotif-R 1.3.3 and GrammarViz 3.0.x RRA skip every interval that starts where an already
 compared interval starts, as saxpy 2.1.0 did, so their RRA discords can differ from saxpy's
-(§6.0); both adopt the exclusion-zone rule in their next releases.
+(§6.0); both adopt the exclusion-zone rule and the same-length candidate rule in their next
+releases.
 
 SAX-VSM uses the same TF\*IDF weight in saxpy, jmotif-R, and Java `sax-vsm_classic`:
 **log1p term frequency, `ln(1 + tf)`, with a natural-log IDF, `ln(N / df)`**. In a

@@ -227,21 +227,28 @@ def load_ucr_data(path):
 
     The format (shared by the jMotif Java/R demos) is one series per line:
     a class label in column 0, then the series values, whitespace- or
-    comma-separated. Labels are returned as strings (e.g. ``"1"``); a numeric
-    label like ``1.0000000e+000`` is normalized to its integer string ``"1"``.
+    comma-separated. Labels are returned as strings, as written, except that a
+    whole number such as ``1.0000000e+000`` is normalized to ``"1"``; ``1.5`` stays
+    ``"1.5"``. A label that is not a number (``"walk"``) is kept as written. A label
+    ``inf``, ``-inf`` or ``nan`` raises ``ValueError`` naming the line (from 1).
     Mirrors ``net.seninp.util.UCRUtils.readUCRData``.
     """
     data = {}
     with open(path) as fh:
-        for line in fh:
+        for row, line in enumerate(fh, start=1):
             parts = [p for p in line.replace(",", " ").split() if p]
             if not parts:
                 continue
             label = parts[0]
             try:
-                label = str(int(round(float(label))))
+                number = float(label)
             except ValueError:
-                pass
+                number = None
+            if number is not None:
+                if not math.isfinite(number):
+                    raise ValueError(f"{path}: line {row}: the label {label!r} is not finite")
+                if number.is_integer():
+                    label = str(int(number))
             values = np.array([float(x) for x in parts[1:]])
             data.setdefault(label, []).append(values)
     return data
@@ -259,7 +266,7 @@ def train_tfidf(
     """Train SAX-VSM class vectors from labeled training series.
 
     ``labeled_data`` maps each class label to a sequence of training series
-    (as returned by :func:`load_ucr_data`). Each class becomes one merged word
+    (as returned by :func:`load_ucr_data`); the series may differ in length. Each class becomes one merged word
     bag (:func:`manyseries_to_wordbag`); the bags are then TF*IDF-weighted
     (:func:`bags_to_tfidf`). Returns the tfidf structure ready for
     :func:`classify_series`.
@@ -271,7 +278,7 @@ def train_tfidf(
     labeled_data = {label: _impute_each(sl) for label, sl in labeled_data.items()}
     bags = {
         label: manyseries_to_wordbag(
-            np.asarray(series_list),
+            series_list,
             win_size,
             paa_size,
             alphabet_size,

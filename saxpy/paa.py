@@ -81,6 +81,11 @@ def paa(series, paa_segment_size, sax_type="unidim"):
         )
 
     if sax_type in ["repeat", "energy"]:
+        if series.ndim != 2:
+            raise ValueError(
+                f"sax_type={sax_type!r} expects a 2-D (time, dims) series, got shape "
+                f"{series.shape}."
+            )
         num_dims = series.shape[1]
     else:
         num_dims = 1

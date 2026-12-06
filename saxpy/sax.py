@@ -11,6 +11,26 @@ from saxpy.paa import paa
 from saxpy.strfunc import idx2letter
 from saxpy.znorm import _check_znorm_threshold, znorm
 
+_SAX_TYPES = ("unidim", "independent", "energy", "repeat")
+
+
+def _check_strategy(nr_strategy=None, sax_type="unidim"):
+    """Raise ``ValueError`` unless ``nr_strategy`` is ``"exact"``, ``"mindist"``, ``"none"``
+    or ``None`` and ``sax_type`` is one of ``_SAX_TYPES``. The test is exact: ``"EXACT"`` is
+    not ``"exact"``."""
+    if not (
+        nr_strategy is None
+        or (isinstance(nr_strategy, str) and nr_strategy in ("exact", "mindist", "none"))
+    ):
+        raise ValueError(
+            f"nr_strategy must be one of 'exact', 'mindist', 'none' or None, got {nr_strategy!r}"
+        )
+    if not (isinstance(sax_type, str) and sax_type in _SAX_TYPES):
+        raise ValueError(
+            "sax_type must be one of 'unidim', 'independent', 'energy' or 'repeat', "
+            f"got {sax_type!r}"
+        )
+
 
 def _symbol_index(num, cuts):
     """Map a value to its alphabet index given the breakpoint array ``cuts``.
@@ -99,6 +119,12 @@ def sax_via_window(
 ):
     """Simple via window conversion implementation.
 
+    ``nr_strategy`` is ``"exact"`` (drop a window whose word equals the previous kept
+    word), ``"mindist"`` (drop it when its letters are each within one of the previous
+    word's) or ``"none"`` / ``None`` (keep every window). ``sax_type`` is ``"unidim"``,
+    ``"independent"``, ``"energy"`` or ``"repeat"``; the last three take a 2-D
+    ``(time, dims)`` series. Any other value raises ``ValueError``.
+
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
     raises ``ValueError``.
 
@@ -134,9 +160,10 @@ def sax_via_window(
 
     """
     _check_znorm_threshold(znorm_threshold)
+    _check_strategy(nr_strategy, sax_type)
 
-    # Convert to numpy array, NaN imputed (a 2-D series one dimension at a time).
-    series = np.array(_impute(series))
+    # Convert to a float array, NaN imputed (a 2-D series one dimension at a time).
+    series = _impute(series)
 
     # Check on dimensions.
     if len(series.shape) > 2:
@@ -150,6 +177,8 @@ def sax_via_window(
 
     if sax_type == "energy" and len(series.shape) == 1:
         raise ValueError("Must pass a multidimensional time-series to SAX-ENERGY.")
+    if sax_type in ("independent", "repeat") and len(series.shape) == 1:
+        raise ValueError(f"Must pass a multidimensional time-series to SAX-{sax_type.upper()}.")
 
     if sax_type == "repeat" and nr_strategy == "mindist":
         # SAX-REPEAT letters are KMeans cluster ids (lexsort-ordered centroids),

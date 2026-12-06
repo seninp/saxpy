@@ -41,6 +41,14 @@ _EXPORTS = {
 
 __all__ = list(_EXPORTS.keys())
 
+# ``znorm`` and ``paa`` are also submodule names. Importing a submodule binds its name on
+# the package, so after ``import saxpy.sax`` these two were modules, not the functions.
+# Binding the functions here, after the submodules are loaded, keeps them functions; the
+# modules stay reachable as ``sys.modules["saxpy.znorm"]`` and through ``from saxpy.znorm
+# import ...``. Both modules need only NumPy.
+from saxpy.paa import paa  # noqa: E402, F401
+from saxpy.znorm import znorm  # noqa: E402, F401
+
 
 def __getattr__(name: str):
     if name in _EXPORTS:
