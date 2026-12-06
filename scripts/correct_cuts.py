@@ -1,7 +1,8 @@
 """Correctly rounded normal quantiles Phi^-1(k/a), k=1..a-1, a=2..20, as %.17g.
 
-The source of the literals in saxpy/alphabet.py (_CUTS); jmotif-sax and jmotif-R hard-code
-the output of the same script. Not part of the package. Run it with mpmath installed:
+The source of the literals in saxpy/alphabet.py (_CUTS); jmotif-sax 2.1.0 and jmotif-R 1.4.0
+(to be released) hard-code the output of the same script. Not part of the package. Run it with
+mpmath installed:
 
     uv run --with mpmath python scripts/correct_cuts.py
 

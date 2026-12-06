@@ -18,7 +18,8 @@ A best remaining candidate whose NN distance is below this (strictly less) has a
 repeat that only rounding error separates from it, so brute force, HOT-SAX and RRA
 report no discord there. When several discords are requested, the search stops at
 the first such candidate and returns the discords found so far, with one INFO log
-line. The rule and the value are shared with jmotif-sax and jmotif-R.
+line. The rule and the value are shared with jmotif-sax 2.1.0 (brute force and HOT-SAX)
+and jmotif-R 1.4.0 (to be released).
 """
 
 _log = logging.getLogger(__name__)
@@ -119,7 +120,7 @@ def find_discords_brute_force(
     :data:`DISCORD_TOLERANCE` (1e-9): every remaining window then has a repeat, exact or
     within rounding error (after z-normalization, flat windows are all zeros), so it
     returns fewer than ``num_discords`` discords, or none, and logs one INFO line.
-    jmotif-sax and jmotif-R stop there too.
+    jmotif-sax 2.1.0 and jmotif-R 1.4.0 (to be released) stop there too.
 
     ``random_state`` (``None``, an int >= 0, a ``numpy.random.Generator`` or a
     ``random.Random``) is accepted for backward compatibility but is now **inert**:
