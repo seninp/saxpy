@@ -154,9 +154,13 @@ def tfidf_to_vector(tfidf, vector_label):
 
 
 def cosine_measure(weight_vec, test_bag):
-    """VSM implementation."""
+    """VSM implementation.
+
+    The sums run over the words of both vectors in sorted order, so the result does not
+    depend on the string-hash seed of the process (``PYTHONHASHSEED``).
+    """
     sumxx, sumxy, sumyy = 0, 0, 0
-    for word in set([*weight_vec.copy()]).union([*test_bag.copy()]):
+    for word in sorted(set(weight_vec).union(test_bag)):
         x, y = 0, 0
         if word in weight_vec:
             x = weight_vec[word]

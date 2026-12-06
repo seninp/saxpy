@@ -206,7 +206,11 @@ def sax_via_window(
                 "multi-dimensional SAX vectors available to cluster; reduce "
                 "alphabet_size, widen the window, or provide more data."
             )
-        kmeans = KMeans(n_clusters=alphabet_size, random_state=0).fit(multidim_sax_list)
+        # n_init=1, one k-means++ run, is what scikit-learn's default "auto" means since 1.4;
+        # set explicitly, older releases (default 10 runs) also run once. That does not make
+        # their words equal: scikit-learn 1.4.0 and earlier give other words for the
+        # sax_via_window doctest, which is why the dependency floor is scikit-learn>=1.4.2.
+        kmeans = KMeans(n_clusters=alphabet_size, n_init=1, random_state=0).fit(multidim_sax_list)
 
         # Cluster indices in sorted order.
         order = np.lexsort(np.rot90(kmeans.cluster_centers_))

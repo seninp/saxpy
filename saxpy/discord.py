@@ -1,6 +1,7 @@
 """Discord discovery routines."""
 
 import logging
+import numbers
 import random
 
 import numpy as np
@@ -39,6 +40,26 @@ def _below_tolerance(nn_distance, found, requested, search):
     return False
 
 
+def _no_candidate(found, requested, search):
+    """Log one line when a search stops because no remaining candidate has a neighbour."""
+    _log.info(
+        "%s: stopped after %d of %d discords: no remaining candidate has a neighbour "
+        "outside its exclusion zone",
+        search,
+        found,
+        requested,
+    )
+
+
+def _check_win_size(win_size, n):
+    """Raise ``ValueError`` unless ``win_size`` is an integer from 1 to ``n``, the series
+    length. ``True`` and ``False`` are not window sizes."""
+    if isinstance(win_size, bool) or not isinstance(win_size, numbers.Integral) or win_size < 1:
+        raise ValueError("win_size must be a positive integer.")
+    if win_size > n:
+        raise ValueError("win_size cannot exceed the series length.")
+
+
 def find_discords_brute_force(
     series, win_size, num_discords=2, znorm_threshold=0.01, random_state=None
 ):
@@ -63,10 +84,12 @@ def find_discords_brute_force(
     regardless of its value.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
-    raises ``ValueError``.
+    raises ``ValueError``, and so does a ``win_size`` that is not an integer from 1 to
+    the series length.
     """
     _check_znorm_threshold(znorm_threshold)
     series = _impute(series)
+    _check_win_size(win_size, len(series))
     rng = random_state if isinstance(random_state, random.Random) else random.Random(random_state)
 
     discords = list()
@@ -82,9 +105,10 @@ def find_discords_brute_force(
     while len(discords) < num_discords:
         bestDiscord = find_best_discord_brute_force(series, win_size, globalRegistry, znorms)
 
-        if -1 == bestDiscord[0] or _below_tolerance(
-            bestDiscord[1], len(discords), num_discords, "brute force"
-        ):
+        if -1 == bestDiscord[0]:
+            _no_candidate(len(discords), num_discords, "brute force")
+            break
+        if _below_tolerance(bestDiscord[1], len(discords), num_discords, "brute force"):
             break
 
         discords.append(bestDiscord)

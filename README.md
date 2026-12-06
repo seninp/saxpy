@@ -3,10 +3,10 @@
 [![build](https://github.com/seninp/saxpy/actions/workflows/build.yml/badge.svg)](https://github.com/seninp/saxpy/actions/workflows/build.yml)
 [![PyPI](https://img.shields.io/pypi/v/saxpy.svg)](https://pypi.org/project/saxpy/)
 [![coverage](https://codecov.io/github/seninp/saxpy/graph/badge.svg?branch=master)](https://codecov.io/github/seninp/saxpy?branch=master)
-[![License](https://img.shields.io/github/license/seninp/saxpy)](LICENSE)
+[![License](https://img.shields.io/github/license/seninp/saxpy)](https://github.com/seninp/saxpy/blob/master/LICENSE)
 
 saxpy is the Python reference implementation of the jMotif SAX stack, released under
-[GPL v2.0](LICENSE). It implements:
+[GPL v2.0](https://github.com/seninp/saxpy/blob/master/LICENSE). It implements:
 
   * **[Symbolic Aggregate approXimation (SAX)](#10-simple-time-series-to-sax-conversion)**: discretizing a time series into a string, with [z-normalization](https://jmotif.github.io/sax-vsm_site/algorithm/znorm/) and [PAA](#20-sax-conversion-with-paa-aggregation-ie-chunking) [1]
   * **[HOT-SAX](#40-time-series-discord-discovery-with-hot-sax)**: exact time series discord (anomaly) discovery [3]
@@ -175,11 +175,16 @@ A window whose standard deviation is below `znorm_threshold` becomes zeros. The 
 be finite and > 0 here and in every function that takes one; 0, a negative value, NaN or `inf`
 raises `ValueError`.
 
-NaN values are filled in before any other work, here and in every SAX, discord and SAX-VSM
-function: a run of NaN between two valid values becomes the straight line between them, and
-leading and trailing NaN take the nearest valid value. The caller's array is not changed; a
-series with no valid value raises `ValueError`. `saxpy.interpolate_nan(series)` applies the rule
-on its own:
+NaN values are filled in before any other work by `sax_by_chunking`, `sax_via_window`,
+`find_discords_brute_force`, `find_discords_hotsax`, `find_discords_rra`, `series_to_wordbag`,
+`manyseries_to_wordbag`, `train_tfidf`, `classify_series`, `classification_accuracy`, `cv_error`
+and `optimize_parameters`: a run of NaN between two valid values becomes the straight line
+between them, and leading and trailing NaN take the nearest valid value. The caller's array is
+not changed; a series with no valid value raises `ValueError`. The building blocks `znorm`,
+`paa` and `ts_to_string` do not impute: they take the values as given. The same functions
+reject `inf` and `-inf` before imputing, with `ValueError: series must be finite, got Inf at
+index N` (or `-Inf`; N counts from 0, and a 2-D series gives `(row, column)`).
+`saxpy.interpolate_nan(series)` applies both rules on its own:
 
     import numpy as np
     from saxpy import interpolate_nan
@@ -345,12 +350,14 @@ It returns a list of variable-length `RRADiscord` records with start and end pos
 nearest-neighbour distance:
 
     [RRADiscord(rule_id=35, start=430, end=531, length=101, nn_distance=0.05258209490111305),
-     RRADiscord(rule_id=15, start=311, end=418, length=107, nn_distance=0.04370700673197586)]
+     RRADiscord(rule_id=8, start=315, end=418, length=103, nn_distance=0.041257250309891184)]
 
 `nn_distance` is computed between z-normalized subsequences, so RRA, like HOT-SAX, compares
-shapes. The rarest-first search abandons candidates early, which makes `nn_distance` an
-approximation that depends on the search order; the discord positions are stable. The
-signature:
+shapes. A candidate's neighbours are all the other rule intervals whose start lies outside its
+exclusion zone, `[start - length, end)`, whatever their rule or length. The rarest-first search
+abandons a candidate only once it has a neighbour closer than the best discord so far, so the
+reported discords and their `nn_distance` are exact for the candidate set and do not depend on
+the search order or `random_state`. The signature:
 
     def find_discords_rra(series, win_size, paa_size=3, alphabet_size=3,
                           nr_strategy="none", znorm_threshold=0.01, num_discords=2,
@@ -363,7 +370,7 @@ cap is a ceiling, not an allocation: the cache grows only to what the search nee
 n = 35,040). When the cap is reached, stored spans are still reused and new ones are computed
 on every call. `0` disables the cache and `None` removes the cap. The results are identical
 for every setting; only time and memory change.
-[`benchmarks/span_budget.py`](benchmarks/span_budget.py) measures every row in one run and
+[`benchmarks/span_budget.py`](https://github.com/seninp/saxpy/blob/master/benchmarks/span_budget.py) measures every row in one run and
 checks that each budget finds the same discords:
 
 <!-- span-budget:start -->
@@ -446,7 +453,7 @@ assignment) follow the same rules in saxpy, jmotif-R, and Java:
   * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention; saxpy and Java compute it with the corrected two-pass formula `(sum(d²) - sum(d)² / n) / n`;
   * univariate z-normalization and PAA use left-to-right **sequential summation**, as jmotif-R (`_paa2`, `_znorm`) and Java (`TSProcessor.paa`, `TSProcessor.znorm`) do, rather than NumPy pairwise reductions, so a PAA segment mean near zero gets the same symbol in every implementation;
     * discord distances are summed the same way: brute force, HOT-SAX and RRA add the squared differences left to right and take the square root last, as jmotif-sax (`EuclideanDistance`, `HOTSAXImplementation`) and GrammarViz RRA do, so brute-force and HOT-SAX distances have the bits of jmotif-sax master (e66ecee); saxpy sums a multi-dimensional window time point by time point, dimensions in order (jmotif-sax has no multi-dimensional discord search);
-  * NaN values are filled in by linear interpolation before any other work, with the same arithmetic (`x[i0] + (x[i1] - x[i0]) * (k - i0) / (i1 - i0)`, in that order), so the imputed values are bit-equal; jmotif-sax and jmotif-R add this rule in their next releases, and their released versions treat NaN otherwise;
+  * NaN values are filled in by linear interpolation before any other work, with the same arithmetic (`x[i0] + (x[i1] - x[i0]) * (k - i0) / (i1 - i0)`, in that order), so the imputed values are bit-equal, and `inf` or `-inf` in a series is rejected first with the same message; jmotif-sax and jmotif-R add these rules in their next releases, and their released versions treat NaN and infinities otherwise;
   * PAA uses **fractional** segment boundaries (a sample straddling a segment edge is split by overlap);
   * a value exactly on a breakpoint maps to the symbol **above** the cut;
   * distance-based discord search compares **z-normalized** subsequences; HOT-SAX and brute force break distance ties on the lowest index, and no search reports a discord whose nearest-neighbour distance is below 1e-9 (in jmotif-sax and jmotif-R from their next releases).
@@ -457,10 +464,12 @@ the letter above 0). jmotif-R 1.3.3 keeps the window's raw values, so its words 
 windows.
 
 Higher layers can differ in detail. RePair may assign different rule ids or counts when
-digram frequencies tie (§5.0). RRA `nn_distance` depends on the search order (§6.0). jmotif-R
-substitutes RePair occurrences right to left, which can shift a variable-length RRA span by one
-index relative to saxpy and Java while overlapping the same HOT-SAX region, so the conformance
-tests check overlap rather than exact span boundaries.
+digram frequencies tie (§5.0). jmotif-R substitutes RePair occurrences right to left, which can
+shift a variable-length RRA span by one index relative to saxpy and Java while overlapping the
+same HOT-SAX region, so the conformance tests check overlap rather than exact span boundaries.
+jmotif-R 1.3.3 and GrammarViz 3.0.x RRA skip every interval that starts where an already
+compared interval starts, as saxpy 2.1.0 did, so their RRA discords can differ from saxpy's
+(§6.0); both adopt the exclusion-zone rule in their next releases.
 
 SAX-VSM uses the same TF\*IDF weight in saxpy, jmotif-R, and Java `sax-vsm_classic`:
 **log1p term frequency, `ln(1 + tf)`, with a natural-log IDF, `ln(N / df)`**. In a
@@ -485,7 +494,7 @@ finding two discords with `random_state=0`. Each length is a different signal, s
 rows as real-world cost at that scale, not as a controlled scaling curve. Measured on an AMD
 Ryzen 9 5950X (one core, Python 3.12, NumPy 2.5) with a standalone benchmark harness. The
 HOT-SAX timings include the blocked random-phase scan and the RRA timings the span cache, both
-new in 2.1.0 (see [CHANGELOG.md](CHANGELOG.md)).
+new in 2.1.0 (see [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md)).
 
 ### Count distance calls, not seconds
 
@@ -564,7 +573,7 @@ none of these rows hits the cap). With `span_cache_mb=0` RRA keeps no cache: its
   * RRA is 6.6–8.8× faster: it caches z-normalized spans for the whole search, with identical results. The new `span_cache_mb` argument (default 256 MiB) caps the cache's memory; see §6.0.
   * HOT-SAX returns plain `float` distances.
 
-Earlier releases and unreleased changes on master are in [CHANGELOG.md](CHANGELOG.md).
+Earlier releases and unreleased changes on master are in [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md).
 
 ## References
 

@@ -116,3 +116,46 @@ def test_cv_error_nfolds_too_small_raises():
     X, y = _cbf_train_matrix()
     with pytest.raises(ValueError):
         cv_error(X, y, (60, 8, 6), nfolds=1)
+
+
+def test_cv_error_counts_an_all_tie_as_a_miss(monkeypatch):
+    """When every class is at the same distance, the prediction is a miss (Java's rule),
+    not the first class."""
+    import saxpy.saxvsm_optimize as opt
+
+    X, y = _cbf_train_matrix()
+    monkeypatch.setattr(
+        opt, "cosine_distance", lambda tfidf, bag: dict.fromkeys(tfidf["classes"], 0.5)
+    )
+    assert cv_error(X[:12], y[:12], (30, 6, 4)) == 1.0
+
+
+def test_optimize_picks_the_smallest_window_among_tied_minima(monkeypatch):
+    """Every point gives the same error; the smallest window wins, whatever DIRECT's order."""
+    import saxpy.saxvsm_optimize as opt
+
+    points = [(40, 5, 4), (20, 5, 3), (30, 4, 5), (20, 6, 3)]
+
+    class Result:
+        nfev = len(points)
+
+    def fake_direct(objective, **kwargs):
+        for p in points:
+            objective(np.array(p, dtype=float))
+        return Result()
+
+    monkeypatch.setattr(opt, "direct", fake_direct)
+    monkeypatch.setattr(opt, "cv_error", lambda *a, **k: 0.25)
+    X, y = _cbf_train_matrix()
+    out = optimize_parameters(X, y)
+    assert (out["window_size"], out["paa_size"], out["alphabet_size"]) == (20, 5, 3)
+
+
+def test_kfold_seed_chooses_the_folds():
+    from saxpy.saxvsm_optimize import _make_folds
+
+    def folds(seed):
+        return [f.tolist() for f in _make_folds(30, 5, seed)]
+
+    assert folds(0) == folds(0)
+    assert folds(0) != folds(1)
