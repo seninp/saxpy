@@ -309,6 +309,68 @@ def test_nan_only_at_the_first_point_is_imputed():
     assert sax_by_chunking([NAN, 1.0, 2.0, 3.0], 2) == "ac"
 
 
+@pytest.mark.parametrize(
+    "series, message",
+    [
+        ([1.7e308, NAN, -1.7e308], "series must be finite, got -Inf at index 1"),
+        ([-1.7e308, NAN, 1.7e308], "series must be finite, got Inf at index 1"),
+        # the step is finite, but step * (k - i0) overflows before the division
+        ([0.0, NAN, NAN, 1e308], "series must be finite, got Inf at index 2"),
+    ],
+)
+def test_overflowing_gap_is_rejected(series, message):
+    """Ruling 49: before, the gap was filled with -inf (or inf) and the window z-normalized
+    to zeros."""
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        interpolate_nan(series)
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        sax_by_chunking(series, 1)
+
+
+def test_overflowing_gap_in_two_dimensions_names_row_and_column():
+    s = np.column_stack([np.zeros(3), [1.7e308, NAN, -1.7e308]])
+    with pytest.raises(ValueError, match=r"^series must be finite, got -Inf at index \(1, 1\)$"):
+        sax_via_window(s, 2, 2, 3, None, sax_type="independent")
+
+
+def test_large_finite_gap_is_filled():
+    """A gap that does not overflow is filled as before: halfway between 8e307 and -8e307.
+    ([1e308, nan, -1e308] overflows: the step -2e308 is beyond the largest double.)"""
+    assert interpolate_nan([8e307, NAN, -8e307]).tolist() == [8e307, 0.0, -8e307]
+    with pytest.raises(ValueError, match="got -Inf at index 1"):
+        interpolate_nan([1e308, NAN, -1e308])
+
+
+def test_shared_vectors_keep_their_bits():
+    """The 1,000 series of the cross-language MINSTD generator (jmotif-R, jmotif-sax and
+    saxpy give the same bytes)."""
+    import hashlib
+
+    state = 20261205
+
+    def nxt():
+        nonlocal state
+        state = (16807 * state) % 2147483647
+        return state
+
+    out, all_nan = bytearray(), 0
+    for _ in range(1000):
+        n, p = 1 + nxt() % 64, nxt() % 60
+        x = []
+        for _ in range(n):
+            a, b = nxt(), nxt()
+            x.append(NAN if a % 100 < p else ((b % 200001) - 100000) / 1000)
+        try:
+            out += np.asarray(interpolate_nan(x), dtype="<f8").tobytes()
+        except ValueError:
+            all_nan += 1
+    assert all_nan == 9
+    assert (
+        hashlib.sha256(out).hexdigest()
+        == "426724ada1c52f2e036d43b2ad6c8136985c387795f9288b8fea4592be71f37d"
+    )
+
+
 def test_cv_error_raises_before_its_early_return():
     """cv_error returns 1.0 for paa > win without SAX work; NaN is imputed before that."""
     with pytest.raises(ValueError, match="no valid"):
