@@ -54,7 +54,9 @@ def interpolate_nan(series):
     ``None`` counts as NaN. Raises ``ValueError`` for a series that holds a string, that is
     not 1-D, that holds ``inf`` or ``-inf``
     (``series must be finite, got Inf at index N``, N 0-based, checked before any NaN),
-    or that holds no valid value.
+    or that holds no valid value. A gap whose interpolation overflows, such as
+    ``[1.7e308, nan, -1.7e308]``, raises the same message for the first filled position
+    that is not finite (``got -Inf at index 1``).
 
     >>> interpolate_nan([float("nan"), 1.0, float("nan"), float("nan"), 4.0, float("nan")])
     array([1., 1., 2., 3., 4., 4.])
@@ -63,6 +65,18 @@ def interpolate_nan(series):
     if x.ndim != 1:
         raise ValueError(f"interpolate_nan takes a 1-D series, got shape {x.shape}")
     _check_finite(x)
+    x = _fill_nan(x)
+    _check_finite(x)
+    return x
+
+
+def _fill_nan(x):
+    """Fill the NaN of the finite 1-D float array ``x`` in place and return it.
+
+    The arithmetic of :func:`interpolate_nan`. A fill can overflow to ``inf`` or ``-inf``
+    (``[1.7e308, nan, -1.7e308]``); the caller rejects that with :func:`_check_finite`,
+    which then names the filled position, since every input value is finite.
+    """
     nan = np.isnan(x)
     if not nan.any():
         return x
@@ -105,8 +119,11 @@ def _impute(series):
     if not _has_nan(x):
         return x
     if x.ndim == 1:
-        return interpolate_nan(x)
-    return np.column_stack([interpolate_nan(x[:, j]) for j in range(x.shape[1])])
+        x = _fill_nan(x)
+    else:
+        x = np.column_stack([_fill_nan(x[:, j]) for j in range(x.shape[1])])
+    _check_finite(x)
+    return x
 
 
 def _impute_each(series_list):
