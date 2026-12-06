@@ -53,9 +53,14 @@ def _no_candidate(found, requested, search):
 
 def _check_seed(random_state, python_rng=False):
     """Raise ``TypeError`` unless ``random_state`` is ``None``, an int (NumPy integers
-    included) or a ``numpy.random.Generator``; with ``python_rng`` a ``random.Random`` is
-    accepted too. The one rule for every discord search's ``random_state``."""
-    if random_state is None or isinstance(random_state, numbers.Integral | np.random.Generator):
+    included, ``True`` and ``False`` not) or a ``numpy.random.Generator``; with
+    ``python_rng`` a ``random.Random`` is accepted too. Raise ``ValueError`` for a negative
+    int. The one rule for every discord search's ``random_state`` (ruling 58)."""
+    if random_state is None or isinstance(random_state, np.random.Generator):
+        return
+    if isinstance(random_state, numbers.Integral) and not isinstance(random_state, bool):
+        if random_state < 0:
+            raise ValueError(f"random_state must be an int >= 0, got {int(random_state)}")
         return
     if python_rng and isinstance(random_state, random.Random):
         return
@@ -106,18 +111,20 @@ def find_discords_brute_force(
     returns fewer than ``num_discords`` discords, or none, and logs one INFO line.
     jmotif-sax and jmotif-R stop there too.
 
-    ``random_state`` (``None``, an int, a ``numpy.random.Generator`` or a
+    ``random_state`` (``None``, an int >= 0, a ``numpy.random.Generator`` or a
     ``random.Random``) is accepted for backward compatibility but is now **inert**:
     the search computes every candidate's exact nearest-neighbour distance with a
     single vectorized pass (no random visit order, no early abandoning), so there
     is no trajectory for a seed to influence. The returned discords are identical
-    regardless of its value.
+    regardless of its value. A negative int raises ``ValueError``, and any other type,
+    ``True`` and ``False`` included, ``TypeError``, before any other work.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
     raises ``ValueError``, and so does a ``win_size`` that is not an integer from 1 to
     the series length.
     """
     _check_znorm_threshold(znorm_threshold)
+    _check_seed(random_state, python_rng=True)
     series = _impute(series)
     _check_win_size(win_size, len(series))
     rng = _python_rng(random_state)

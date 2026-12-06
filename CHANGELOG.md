@@ -25,10 +25,11 @@ All notable changes to saxpy are documented here. This project adheres to
   different errors), so DIRECT compared points under different splits. Every call now
   uses the same folds unless the caller passes another seed; `None` still draws new folds.
   Leave-one-out CV, the default, does not shuffle and does not change.
-- **An unknown `nr_strategy` or `sax_type` is an error** — since 2.0.0, any `nr_strategy`
-  other than `"exact"` and `"mindist"` meant no reduction (`"EXACT"` kept all 191 windows of a
-  200-point walk at w 10, PAA 3, where `"exact"` keeps 104), and any other `sax_type` ran the
-  1-D branch (`paa([1, 2, 3, 4], 2, "bogus")` gave `[1.5, 3.5]`). `sax_via_window`, and
+- **An unknown `nr_strategy` or `sax_type` is an error** — since the first release
+  (1.0.1.dev167, 2018), any `nr_strategy` other than `"exact"` and `"mindist"` meant no
+  reduction (in 2.1.0, `"EXACT"` kept all 191 windows of a 200-point walk at w 10, PAA 3, where
+  `"exact"` keeps 104), and since 2.0.0 any other `sax_type` ran the 1-D branch
+  (`paa([1, 2, 3, 4], 2, "bogus")` gave `[1.5, 3.5]`). `sax_via_window`, and
   through it every SAX, discord and SAX-VSM function, now raises `ValueError: nr_strategy must
   be one of 'exact', 'mindist', 'none' or None, got 'EXACT'` or `sax_type must be one of
   'unidim', 'independent', 'energy' or 'repeat', got ...`; `paa` raises the second. `"none"`,
@@ -56,16 +57,30 @@ All notable changes to saxpy are documented here. This project adheres to
   is not a number (`NA`) raises `ValueError` naming the file and line too, where it raised
   `could not convert string to float` alone. jMotif Java truncates a numeric label to an
   integer (`1.5` reads as `1`), so its classes can differ from saxpy's.
-- **Every discord search takes `None`, an int or a `numpy.random.Generator`** — since 2.0.0,
-  brute force and RRA raised `TypeError` for a Generator, and on Python 3.11 and later for a
-  NumPy integer such as `np.int64(3)`; HOT-SAX took both. NumPy integers now work in all
-  three. A Generator seeds brute force's and RRA's own `random.Random` from one draw; brute
-  force and RRA still take a `random.Random` too, HOT-SAX does not. Results do not depend on
-  the seed. Any other type raises `TypeError` naming the accepted ones, in all three
-  searches: brute force and RRA no longer take a float, a str or bytes, which they passed to
-  `random.Random`, and HOT-SAX no longer takes a sequence of ints (`[1, 2]`), a
-  `SeedSequence`, a bit generator such as `PCG64` or a `RandomState`, which it passed to
-  `numpy.random.default_rng` (its docstring named an int or a Generator).
+- **Every discord search takes `None`, an int >= 0 or a `numpy.random.Generator`** — 2.0.0
+  to 2.1.0 brute force and RRA passed `random_state` to `random.Random`. On Python 3.11 and
+  later that raised `TypeError` for a Generator, a NumPy integer such as `np.int64(3)`, a
+  `SeedSequence`, a bit generator such as `PCG64` and a `RandomState`; on Python 3.10 it took
+  any hashable object and seeded from its hash, with a `DeprecationWarning`. HOT-SAX took a
+  Generator and a NumPy integer on every Python. NumPy integers and Generators now work in all
+  three on every Python. A Generator seeds brute force's and RRA's own `random.Random` from one
+  draw; brute force and RRA still take a `random.Random` too, HOT-SAX does not. Results do not
+  depend on the seed, and every seed that is still accepted gives the discords it gave. All
+  three searches now check `random_state` before any other work:
+  - A negative int raises `ValueError: random_state must be an int >= 0, got -1` (ruling 58).
+    In 2.1.0 HOT-SAX raised NumPy's `ValueError: expected non-negative integer` for -1 and
+    `np.int64(-1)`, while brute force and RRA ran with -1 (`random.Random` takes the absolute
+    value), and with `np.int64(-1)` on Python 3.10 only; on 3.11 and later that raised the
+    `TypeError` above.
+  - `True` and `False` raise `TypeError`. In 2.1.0 all three searches took them as seeds 1 and
+    0, on every Python.
+  - Any other type raises `TypeError` naming the accepted ones: brute force and RRA no longer
+    take a float, a str or bytes, which they passed to `random.Random`, nor on Python 3.10 any
+    other hashable object, and HOT-SAX no longer takes a sequence of ints (`[1, 2]`), a
+    `SeedSequence`, a bit generator such as `PCG64` or a `RandomState`, which it passed to
+    `numpy.random.default_rng` (its docstring named an int or a Generator).
+  - Brute force and RRA used to check the seed after imputing the series, RRA after building
+    its grammar; a bad seed with a bad series now gets the seed's error.
 - **`saxpy.znorm` and `saxpy.paa` are always the functions** — in every release
   `from saxpy import znorm` gave the module; from 2.0.1 to 2.1.0 `saxpy.znorm` gave the
   function only on its first access (the lazy export then loaded the submodule, which
@@ -90,14 +105,18 @@ All notable changes to saxpy are documented here. This project adheres to
   `cccccccc` (`dccccbaa` without it), and brute force and HOT-SAX (w = 20) reported
   (47, 4.472) and (73, 4.472), the distance of the zero window, instead of (48, 4.639) and
   (73, 4.565). The NaN entry below, as first written, said infinities are left as they are.
-- **A NaN gap whose fill overflows is rejected** — a gap between two finite values far
-  apart, as in `[1.7e308, nan, -1.7e308]`, overflowed in the interpolation. No release has
-  NaN imputation; on master, `interpolate_nan` returned `[1.7e308, -inf, -1.7e308]`, and
-  `[0, nan, nan, 1e308]` gave `[0, 3.33e307, inf, 1e308]`. Every function that imputes NaN now raises
-  `ValueError: series must be finite, got -Inf at index 1` (or `Inf`), naming the first filled
-  position that is not finite, counted from 0; a 2-D series gives `(row, column)`. A gap that
-  fits, such as `[8e307, nan, -8e307]`, is still filled (`0.0`). Other imputed values keep
-  their bits: the vectors shared with jmotif-sax and jmotif-R hash as before.
+- **A NaN gap whose fill overflows is rejected** — the interpolation computes
+  `x[i0] + (x[i1] - x[i0]) * (k - i0) / (i1 - i0)` in that order, and the difference or the
+  product can overflow: `[1.7e308, nan, -1.7e308]` overflows in the difference, and
+  `[0, nan, nan, 1e308]` in the product `1e308 * 2` at index 2, although the exact fill there,
+  6.67e307, is finite. No release has NaN imputation; on master, `interpolate_nan` returned
+  `[1.7e308, -inf, -1.7e308]` and `[0, 3.33e307, inf, 1e308]`. Every function that imputes NaN
+  now raises `ValueError: series must be finite, got -Inf at index 1` (or `Inf`), naming the
+  first filled position that is not finite, counted from 0; a 2-D series gives `(row, column)`.
+  jmotif-sax and jmotif-R master compute the fill in the same order and check it the same
+  way. A gap whose computation stays finite, such as `[8e307, nan, -8e307]`, is still filled
+  (`0.0`). Other imputed values keep their bits: the vectors shared with jmotif-sax and
+  jmotif-R hash as before.
 - **RRA compares a candidate with every interval outside its exclusion zone** — since 2.0.0,
   after comparing an occurrence of the candidate's own rule, RRA skipped every interval that
   starts where that occurrence starts, including intervals of other rules and other lengths.
@@ -106,22 +125,26 @@ All notable changes to saxpy are documented here. This project adheres to
   zone `[start - length, end)`. Against an exhaustive search over the same candidate
   intervals, the top discord differed in 2 of 100 random walks (`default_rng(1..100)`,
   n = 200, w = 20, PAA 3, alphabet 3, `"none"`) and in 5 of R's `set.seed(1..100)` walks,
-  with `nn_distance` overstated by up to 9.5%; the three discords differed in 4 of 120 walks
-  (n = 300, w = 30, PAA 4, alphabet 4, all three strategies). Now all of them match. The
+  with `nn_distance` overstated by up to 9.5%; on 40 walks (`default_rng(0..39)`, n = 300,
+  w = 30, PAA 4, alphabet 4, three discords) run with each of the three strategies, the
+  discord spans differed in 6 of the 120 runs (1, 5 and 0 with `"none"`, `"exact"` and
+  `"mindist"`), and the spans or the distance bits in 11. Now all of them match. The
   README's ecg0606 example changes its second discord from [311, 418) at 0.0437 to
   [315, 418) at 0.0413; the ecg0606 results the tests pin at w = 100, 120 and 150 do not
   change. On 23 test series (w = 24, PAA 4, alphabet 4, three discords) 6 results change, each
-  to the exhaustive answer. RRA does a little more work: 0.51 s instead of 0.55 s on ecg0606,
-  1.62 s instead of 1.37 s on a 6,897-point series. jmotif-R and GrammarViz make the same
-  change in their next releases.
+  to the exhaustive answer. RRA does a little more work: on ecg0606 (w = 100, PAA 4,
+  alphabet 4, two discords) it computes 37,379 distances, where master before this change
+  computed 36,141, and the README call takes 0.57 s instead of 0.55 s (median of 21 runs).
+  jmotif-R and GrammarViz make the same change in their next releases.
 - **SAX-VSM cosine sums run in sorted word order** — since 2.0.0, `cosine_measure` summed over
   a set of words, whose order follows the per-process string-hash seed, so distances changed
   in the last bits from one Python process to the next. Two classes tied in exact arithmetic
   could come out equal, A ahead or B ahead, so `classify_series` returned `None`, `'A'` or
-  `'B'` for the same input (2.0.0 and 2.1.0 swap the A and B distance bits at
-  `PYTHONHASHSEED=3`). The sums now run over the sorted words, so `cosine_distance`,
-  `cosine_similarity`, `classify_series`, `classification_accuracy`, `cv_error` and
-  `optimize_parameters` give the same bits in every process. On 20 two-class data sets the
+  `'B'` for the same input (on the tie in `tests/test_vsm_hashseed.py`, 2.0.0 and 2.1.0 on
+  Python 3.12 put B ahead at `PYTHONHASHSEED=0`, A ahead at 3, and tie at 5). The sums now
+  run over the sorted words, so `cosine_distance`, `cosine_similarity`, `classify_series`,
+  `classification_accuracy`, `cv_error` and `optimize_parameters` give the same bits in every
+  process. On 20 two-class data sets the
   labels, accuracies and CV errors are those of master; the distance bits differ from a given
   master run in 17 of the 20, as two master runs differ from each other.
 - **Dependency lower bounds** — `numpy>=1.22`, `scipy>=1.9` and `scikit-learn>=1.4.2`. With
@@ -136,8 +159,10 @@ All notable changes to saxpy are documented here. This project adheres to
   one that is not an integer of at least 1, or is `True` or `False`, raises
   `ValueError: win_size must be a positive integer.` RRA had both messages but raised
   `TypeError` for `20.0`, and all three took `True` as a window of 1. Before the check,
-  brute force failed inside NumPy (`can only specify one unknown dimension`), HOT-SAX returned
-  `[]`, a window of 0 or less gave `Cannot z-normalize an empty series.`, and `20.0` gave a
+  a window longer than the series made brute force return `[]` in 2.1.0 and fail inside NumPy
+  on master (`cannot reshape array of size 0 into shape (0,newaxis)` at w = n + 1,
+  `can only specify one unknown dimension` from n + 2); HOT-SAX returned `[]` in both. A
+  window of 0 or less gave `Cannot z-normalize an empty series.`, and `20.0` gave a
   `TypeError`.
 - **The alphabet cuts are the correctly rounded normal quantiles** — `cuts_for_asize` returned
   `scipy.stats.norm.ppf(k / a)`, which is off by up to 7 units in the last place: 116 of the
@@ -202,16 +227,20 @@ All notable changes to saxpy are documented here. This project adheres to
   must be finite and > 0; `-inf` and NaN were already rejected. Every rejected value (0, a
   negative value, NaN, `inf`) now gets this message, the text jmotif-sax and jmotif-R use; the
   entry below, as first written, gave `must be > 0, got 0`, a text no release printed (2.1.0
-  checks no threshold and accepts all four). That entry also said `inf` stays allowed.
+  checks no threshold: it accepts a negative value, NaN and `inf`, and 0 works until a flat
+  window divides by it). That entry also said `inf` stays allowed.
 - **The z-normalization threshold must be > 0** — saxpy has never checked the threshold's
-  range (since the first `znorm`, 2017). At 0 or below, a flat window (SD 0) passed the
-  `sd >= threshold` test and was divided by zero: `znorm` returned NaN and SAX gave the window
-  the top letter (20 equal values, PAA 4, a = 4: `dddd` at 0 and at -0.01, `cccc` at 0.01).
-  A NaN threshold failed every test and turned every window into zeros, so `0, 1, ..., 19`
-  gave `cccc` instead of `abcd`. `znorm`, `sax_by_chunking`, `sax_via_window` (every
-  `sax_type`), `find_discords_brute_force`, `find_discords_hotsax`, `find_discords_rra`,
-  `series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`, `classify_series`,
-  `classification_accuracy`, `cv_error` and `optimize_parameters` now raise
+  range (since the first `znorm`, 2017). 2.0.0 and 2.1.0 compared the variance with the
+  squared threshold, so at 0 (or -0.0) a flat window (SD 0) passed the test and was divided
+  by zero: 2.1.0 raised `ZeroDivisionError` in `znorm` and SAX, and 2.0.0 returned NaN from
+  `znorm` and gave the window the top letter (20 equal values, PAA 4, a = 4: `dddd`; `cccc` at
+  0.01). A negative threshold acted as its absolute value (-0.01 gave `cccc`). A NaN threshold
+  failed every test, so every window was centred but not scaled: `0, 1, ..., 19` gave `aadd`
+  instead of `abcd`. On master before this change, which compared the SD itself, -0.01 also
+  gave `dddd`, and NaN turned every window into zeros (`cccc`). `znorm`, `sax_by_chunking`,
+  `sax_via_window` (every `sax_type`), `find_discords_brute_force`, `find_discords_hotsax`,
+  `find_discords_rra`, `series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`,
+  `classify_series`, `classification_accuracy`, `cv_error` and `optimize_parameters` now raise
   `ValueError: znorm_threshold must be finite and > 0, got 0` for 0, a negative value or NaN,
   before any work; `cv_error` raises where it returned 1.0 for `paa > win`. (`inf` was allowed
   here at first, and the message read `must be > 0`; see above.) Code that passed 0 now
@@ -245,8 +274,8 @@ All notable changes to saxpy are documented here. This project adheres to
   - SAX words equal jmotif-sax's on 4,797 flat, near-flat, NaN and Inf windows in 45 settings
     (897 differed before), and on 87,982 windows in 642 further settings; the threshold
     decision equals Java's on 14,580 windows built around the threshold and at large offsets.
-    The jmotif-conformance case `sax_via_window_flat` now gives Java's words (window 6
-    changes from `bcc` to `ccc`).
+    The jmotif-conformance case `sax_via_window_flat` now gives Java's words (windows 6
+    and 12 change from `bcc` to `ccc`).
   - Discords change on series with flat stretches. A flat window is the zero vector, at
     distance about √w from every z-normalized window, so discords near flat stretches are
     near-ties at √w that rounding decides. On 60 seeded random walks (n = 300) with a constant
@@ -301,11 +330,12 @@ All notable changes to saxpy are documented here. This project adheres to
   to zeros (above), every flat window has such a repeat: on two plateaus at 5 and 2 with 1e-4
   noise (w = 10, 3 discords) brute force returned 32, then 0 and 10 at distance 0.0. It now
   stops there, as jmotif-sax brute force does and as HOT-SAX and RRA already did, so it can
-  return fewer discords than asked for, or none. That series gives [32], as jmotif-sax master
-  (e66ecee) does in brute force and HOT-SAX (3.16227766016838), and 15 copies of one 20-point
-  pattern give [] where they gave window 0. Results change only where brute force reported a
-  0.0 discord; the 144 plateau runs (24 walks, three settings), the jmotif-conformance cases
-  and the README examples give the same results as before. README §4.0 says so.
+  return fewer discords than asked for, or none. That series gives [32], as jmotif-sax at
+  commit e66ecee does in brute force and HOT-SAX (3.16227766016838), and 15 copies of one
+  20-point pattern give [] where they gave window 0. Results change only where brute force
+  reported a 0.0 discord; the 144 plateau runs (24 walks, three settings), the
+  jmotif-conformance cases and the README examples give the same results as before.
+  README §4.0 says so.
   `test_tie_break_prefers_lowest_index` expected window 0 at 0.0 on the repeated pattern; it
   now checks the tie-break on two bumps whose windows 109 and 209 tie exactly.
 - **Discord distances are summed left to right, as in jmotif-sax** — HOT-SAX (since the first
@@ -316,7 +346,7 @@ All notable changes to saxpy are documented here. This project adheres to
   discord can move: on the issue #32 series (`np.tile` of 20 random values, a bump at 150) saxpy
   returned window 141 and jmotif-sax 143. saxpy now sums left to right everywhere
   (`saxpy.distance.euclidean`, and the new `squared_distances` and `squared_distances_t`), so
-  brute-force and HOT-SAX distances have the bits of jmotif-sax master (e66ecee). A
+  brute-force and HOT-SAX distances have the bits of jmotif-sax at commit e66ecee. A
   multi-dimensional window is summed time point by time point, dimensions in order; jmotif-sax
   has no multi-dimensional discord search to follow.
   - On 543 runs (181 seeded random walks, tiled patterns with bumps and walks with plateaus;
@@ -425,6 +455,27 @@ All notable changes to saxpy are documented here. This project adheres to
 - **`"repeat"` mode and one-point windows** — a comment in `sax_via_window` now says why
   `"repeat"` keeps the raw values of a one-point window: zeroing them would give k-means
   identical vectors.
+- **README corrections** — "What's new" said 2.1.0's HOT-SAX gives identical results; that
+  holds for 1-D input only, and the line now gives the 2-D example. The alignment section said
+  jmotif-R substitutes RePair occurrences right to left; that is jmotif-R 1.3.3, and jmotif-R
+  master substitutes left to right since jmotif-R#54. The performance tables are measured
+  again: their RRA distance calls were those of the code before the RRA exclusion change
+  above (ecg0606: 36,141, now 37,379), and the SAX-VSM times dated from 2.0.0 (8.6 s and
+  86.0 s; now 2.9 s and 32.1 s). "jmotif-sax master (e66ecee)" now reads "jmotif-sax at commit
+  e66ecee" here, in the README and in the tests, since jmotif-sax master has moved on.
+- **Corrections to the entries above** — as first written: the seed entry said brute force and
+  RRA rejected a Generator since 2.0.0, which held only on Python 3.11 and later; the strategy
+  entry dated the silent "no reduction" to 2.0.0, but it dates from the first release
+  (`git log -S"'exact' == nr_strategy"`: 7bbec70, 2017; 1.0.1.dev167 kept all 190 windows for
+  `"EXACT"`); the RRA exclusion entry gave "0.51 s instead of 0.55 s", a speed-up, for more
+  work, timed an unnamed 6,897-point series, and counted "4 of 120 walks" on a set it did not
+  name; the cosine entry's `PYTHONHASHSEED=3` example did not reproduce; the two threshold
+  entries described master before the change, not 2.1.0; the `win_size` entry gave one NumPy
+  message for every over-long window and described master, not 2.1.0; the overflow entry said
+  only a gap between values far apart overflows; and the flat-window line named window 6 but
+  not window 12.
+- **Notebook checkpoints untracked** — three `jupyter/.ipynb_checkpoints/` files were still in
+  the repository, although `.gitignore` lists them; they are removed from the index.
 
 ### Tests
 - **Mutants on result-deciding lines** — of the 22 mutants an audit ran, 9 survived the suite.
@@ -442,7 +493,10 @@ All notable changes to saxpy are documented here. This project adheres to
 - **Two tier-B RRA pins hold exactly again** — after the RePair and z-normalization changes
   above, the ecg0606 NN distances at w = 100 and w = 120 differed from their pins in the last
   bit and passed only through the 1e-12 tolerance. The pins now hold the current values
-  (0.052737154374302236 and 0.04701224418235895); the spans do not change.
+  (0.052737154374302236 and 0.04701224418235895) and compare them with `==`, which passes on
+  every CI job (Linux and Windows, Python 3.10 to 3.13; macOS, 3.10 and 3.13); as first
+  written they kept `abs=1e-12`, so a last-bit change still passed. The spans do not change.
+  Every other tolerance on a pinned result now has a comment saying why it is there.
 
 ## [2.1.0] — 2026-12-03
 

@@ -465,7 +465,7 @@ assignment) follow the same rules in saxpy, jmotif-R, and Java:
 
   * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention; saxpy and Java compute it with the corrected two-pass formula `(sum(d²) - sum(d)² / n) / n`;
   * univariate z-normalization and PAA use left-to-right **sequential summation**, as jmotif-R (`_paa2`, `_znorm`) and Java (`TSProcessor.paa`, `TSProcessor.znorm`) do, rather than NumPy pairwise reductions, so a PAA segment mean near zero gets the same symbol in every implementation;
-    * discord distances are summed the same way: brute force, HOT-SAX and RRA add the squared differences left to right and take the square root last, as jmotif-sax (`EuclideanDistance`, `HOTSAXImplementation`) and GrammarViz RRA do, so brute-force and HOT-SAX distances have the bits of jmotif-sax master (e66ecee); saxpy sums a multi-dimensional window time point by time point, dimensions in order (jmotif-sax has no multi-dimensional discord search);
+    * discord distances are summed the same way: brute force, HOT-SAX and RRA add the squared differences left to right and take the square root last, as jmotif-sax (`EuclideanDistance`, `HOTSAXImplementation`) and GrammarViz RRA do, so brute-force and HOT-SAX distances have the bits of jmotif-sax at commit e66ecee; saxpy sums a multi-dimensional window time point by time point, dimensions in order (jmotif-sax has no multi-dimensional discord search);
   * NaN values are filled in by linear interpolation before any other work, with the same arithmetic (`x[i0] + (x[i1] - x[i0]) * (k - i0) / (i1 - i0)`, in that order), so the imputed values are bit-equal, and `inf` or `-inf` in a series is rejected first with the same message; jmotif-sax and jmotif-R add these rules in their next releases, and their released versions treat NaN and infinities otherwise;
   * PAA uses **fractional** segment boundaries (a sample straddling a segment edge is split by overlap);
   * a value exactly on a breakpoint maps to the symbol **above** the cut;
@@ -477,9 +477,11 @@ the letter above 0). jmotif-R 1.3.3 keeps the window's raw values, so its words 
 windows.
 
 Higher layers can differ in detail. RePair may assign different rule ids or counts when
-digram frequencies tie (§5.0). jmotif-R substitutes RePair occurrences right to left, which can
-shift a variable-length RRA span by one index relative to saxpy and Java while overlapping the
-same HOT-SAX region, so the conformance tests check overlap rather than exact span boundaries.
+digram frequencies tie (§5.0). jmotif-R 1.3.3 substitutes RePair occurrences right to left,
+which can shift a variable-length RRA span by one index relative to saxpy and Java while
+overlapping the same HOT-SAX region, so the conformance tests check overlap rather than exact
+span boundaries. jmotif-R master substitutes left to right since jmotif-R#54, for its next
+release.
 jmotif-R 1.3.3 and GrammarViz 3.0.x RRA skip every interval that starts where an already
 compared interval starts, as saxpy 2.1.0 did, so their RRA discords can differ from saxpy's
 (§6.0); both adopt the exclusion-zone rule and the same-length candidate rule in their next
@@ -509,6 +511,8 @@ rows as real-world cost at that scale, not as a controlled scaling curve. Measur
 Ryzen 9 5950X (one core, Python 3.12, NumPy 2.5) with a standalone benchmark harness. The
 HOT-SAX timings include the blocked random-phase scan and the RRA timings the span cache, both
 new in 2.1.0 (see [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md)).
+The tables were measured on master after 2.1.0, so the RRA rows include the exclusion-zone
+changes listed in the CHANGELOG.
 
 ### Count distance calls, not seconds
 
@@ -520,70 +524,72 @@ Python the cost of one distance depends far more on how it is computed than on t
 
 | how one distance is computed | search time per distance |
 |---|---:|
-| brute force: a whole row of distances in one vectorized NumPy call | ~0.05–0.1 µs |
-| HOT-SAX: same-word neighbours one Python-level call each, the rest in growing blocks of one NumPy call | ~0.8–1.7 µs |
+| brute force: a whole row of distances in one vectorized NumPy call | ~0.05–0.11 µs |
+| HOT-SAX: same-word neighbours one Python-level call each, the rest in growing blocks of one NumPy call | ~0.9–1.7 µs |
 | RRA: variable-length spans, one Python-level call each; each span z-normalized and PAA-reduced once, then cached | ~6–10 µs |
 
-That spread of up to 190× per distance is larger than the differences between the algorithms
+That spread of up to 185× per distance is larger than the differences between the algorithms
 at these sizes, so wall-clock time ranks implementation styles rather than algorithms. At
-n = 21,600, for example, RRA computes 0.12% of brute force's distances but takes 23% of its
-search time (11.1 s vs 48.3 s). Compare algorithms by distance calls; use wall-clock time to
+n = 21,600, for example, RRA computes 0.12% of brute force's distances but takes 22% of its
+search time (10.8 s vs 49.5 s). Compare algorithms by distance calls; use wall-clock time to
 estimate how long a job takes in saxpy.
 
 **Distance calls** (share of brute force in parentheses):
 
 | n | dataset | brute-force | HOT-SAX | RRA |
 |------:|------------|------------:|--------:|----:|
-| 2,299 | ecg0606 | 9,242,200 | 50,328 (0.54%) | 36,141 (0.39%) |
-| 5,400 | stdb_308 | 55,146,303 | 926,574 (1.7%) | 574,674 (1.0%) |
-| 21,600 | mitdbx_108 | 920,307,303 | 1,206,856 (0.13%) | 1,135,223 (0.12%) |
-| 35,040 | dutch_power | 2,434,793,703 | 6,758,119 (0.28%) | 3,981,456 (0.16%) |
+| 2,299 | ecg0606 | 9,242,200 | 50,328 (0.54%) | 37,379 (0.40%) |
+| 5,400 | stdb_308 | 55,146,303 | 926,574 (1.7%) | 549,034 (1.0%) |
+| 21,600 | mitdbx_108 | 920,307,303 | 1,206,856 (0.13%) | 1,078,406 (0.12%) |
+| 35,040 | dutch_power | 2,434,793,703 | 6,758,119 (0.28%) | 3,914,604 (0.16%) |
 
 Brute force is O(n²) by construction. HOT-SAX and RRA are O(n²) only in the worst case; on
 these signals they compute 0.1–1.7% of brute force's distances.
 
-**Wall-clock, seconds, best of 3.** For the three discord searches this is the search alone,
-the time spent inside the nearest-neighbour search. The setup before it (z-normalizing every
-window, building the SAX index or the RePair grammar) is listed separately as *prep*. SAX via
-window and RePair are the standalone building blocks; RePair runs over the SAX word string, not
-the raw series.
+**Wall-clock, seconds, best of 6 (brute force: best of 3).** For the three discord searches
+this is the search alone, the time spent inside the nearest-neighbour search. The setup before
+it (z-normalizing every window, building the SAX index or the RePair grammar) is listed
+separately as *prep*. SAX via window and RePair are the standalone building blocks; RePair runs
+over the SAX word string, not the raw series.
 
 | n | dataset | SAX via window | RePair | brute-force search | HOT-SAX search | RRA search |
 |------:|------------|------:|------:|------:|------:|------:|
-| 2,299 | ecg0606 | 0.08 | 0.006 | 0.96 | 0.09 | 0.32 |
-| 5,400 | stdb_308 | 0.20 | 0.016 | 3.63 | 1.10 | 3.24 |
-| 21,600 | mitdbx_108 | 0.79 | 0.100 | 48.33 | 1.22 | 11.10 |
-| 35,040 | dutch_power | 1.30 | 0.182 | 148.15 | 5.68 | 33.79 |
-| | *prep, all four lengths* | | | *0.04–0.60* | *0.12–1.92* | *0.09–1.51* |
+| 2,299 | ecg0606 | 0.06 | 0.007 | 1.02 | 0.09 | 0.28 |
+| 5,400 | stdb_308 | 0.13 | 0.016 | 3.55 | 1.06 | 3.16 |
+| 21,600 | mitdbx_108 | 0.55 | 0.109 | 49.49 | 1.17 | 10.80 |
+| 35,040 | dutch_power | 0.88 | 0.195 | 149.66 | 6.19 | 32.44 |
+| | *prep, all four lengths* | | | *0.02–0.24* | *0.07–1.13* | *0.07–1.22* |
 
 **Peak memory, MiB above baseline (`tracemalloc`):**
 
 | n | dataset | SAX via window | RePair | brute-force | HOT-SAX | RRA |
 |------:|------------|------:|------:|------:|------:|------:|
-| 2,299 | ecg0606 | 0.1 | 0.8 | 3.9 | 3.7 | 6.0 |
-| 5,400 | stdb_308 | 0.1 | 1.8 | 9.3 | 8.9 | 14.6 |
-| 21,600 | mitdbx_108 | 0.3 | 7.0 | 37.9 | 35.9 | 66.3 |
-| 35,040 | dutch_power | 0.6 | 11.3 | 61.9 | 58.4 | 116.3 |
+| 2,299 | ecg0606 | 0.1 | 0.8 | 3.9 | 4.2 | 5.1 |
+| 5,400 | stdb_308 | 0.1 | 2.0 | 9.4 | 9.1 | 14.7 |
+| 21,600 | mitdbx_108 | 0.3 | 7.2 | 38.0 | 36.1 | 65.6 |
+| 35,040 | dutch_power | 0.6 | 11.3 | 62.2 | 58.7 | 113.1 |
 
 For brute force and HOT-SAX the peak is the up-front table of z-normalized windows (about
 n × `win` floats, built once before the search), which is why the two are nearly equal. For RRA
 it is the cache of z-normalized spans, which fills during the search and holds one array per
 distinct (span, compared length) pair. It is capped by `span_cache_mb` (default 256 MiB, so
 none of these rows hits the cap). With `span_cache_mb=0` RRA keeps no cache: its peak is then
-1.0–15.3 MiB on these rows and its search runs about 45–50 µs per distance, 6.6–8.8× slower.
+1.1 MiB on ecg0606 and 2.4 MiB on stdb_308 (the two longer rows were not measured; under
+`tracemalloc` each run takes over 10 minutes), and its search runs about 32–49 µs per
+distance, 4.2–7.5× slower.
 
-**SAX-VSM (Cylinder-Bell-Funnel, 30 train / 900 test):**
+**SAX-VSM (Cylinder-Bell-Funnel, 30 train / 900 test; wall-clock best of 3):**
 
 | operation | wall-clock | peak memory |
 |-----------|-----------:|------------:|
-| `train_tfidf` + `classification_accuracy` (all 900 test series) | 8.6 s | 0.5 MiB |
-| `optimize_parameters` (`max_iter=10`, leave-out CV) | 86.0 s | 1.8 MiB |
+| `train_tfidf` + `classification_accuracy` (all 900 test series) | 2.9 s | 1.4 MiB |
+| `optimize_parameters` (`max_iter=10`, leave-out CV) | 32.1 s | 1.6 MiB |
 
 ## What's new
 
 **2.1.0** (December 2026, [PyPI](https://pypi.org/project/saxpy/)): faster discord search.
 
-  * HOT-SAX is 1.4–3.8× faster: the random-phase scan computes distances in blocks, with identical results.
+  * HOT-SAX is 1.4–3.8× faster: the random-phase scan computes distances in blocks, with identical results on 1-D input. On multi-dimensional input the blocks kept the smallest per-dimension distance instead of the distance over the whole window, so 2.1.0's discords differ from 2.0.1's: on a 150 × 2 random walk (`default_rng(4242)`, w = 20, `sax_type="independent"`) 2.0.1 gives (106, 7.535), (8, 6.827) and 2.1.0 gives (106, 4.117), (25, 3.624). Master computes the whole-window distance again; see the CHANGELOG.
   * RRA is 6.6–8.8× faster: it caches z-normalized spans for the whole search, with identical results. The new `span_cache_mb` argument (default 256 MiB) caps the cache's memory; see §6.0.
   * HOT-SAX returns plain `float` distances.
 
