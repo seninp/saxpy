@@ -63,13 +63,14 @@ All notable changes to saxpy are documented here. This project adheres to
   force and RRA still take a `random.Random` too, HOT-SAX does not. Results do not depend on
   the seed. Any other type raises `TypeError` naming the accepted ones, in all three
   searches: brute force and RRA no longer take a float, a str or bytes, which they passed to
-  `random.Random`, and HOT-SAX no longer takes a `SeedSequence`, a bit generator such as
-  `PCG64` or a `RandomState`, which it passed to `numpy.random.default_rng` (its docstring
-  named an int or a Generator).
-- **`saxpy.znorm` and `saxpy.paa` are always the functions** — from 2.0.1, which exported the
-  functions, to 2.1.0, importing a submodule (`import saxpy.sax`, which every SAX function
-  does) turned them into the submodules; in 2.0.0, `from saxpy import znorm` gave the module.
-  Code that used `from saxpy import znorm` and then `znorm.znorm(x)` must now call `znorm(x)`.
+  `random.Random`, and HOT-SAX no longer takes a sequence of ints (`[1, 2]`), a
+  `SeedSequence`, a bit generator such as `PCG64` or a `RandomState`, which it passed to
+  `numpy.random.default_rng` (its docstring named an int or a Generator).
+- **`saxpy.znorm` and `saxpy.paa` are always the functions** — in every release
+  `from saxpy import znorm` gave the module; from 2.0.1 to 2.1.0 `saxpy.znorm` gave the
+  function only on its first access (the lazy export then loaded the submodule, which
+  replaced it), and importing a submodule such as `saxpy.sax` replaced it too. Code that used
+  `from saxpy import znorm` and then `znorm.znorm(x)` must now call `znorm(x)`.
   `import saxpy.znorm as m` and `import saxpy.paa as m` now bind the functions too, because
   that form reads the package attribute; import the modules with
   `importlib.import_module("saxpy.znorm")` or `from saxpy.znorm import ...`. The znorm and

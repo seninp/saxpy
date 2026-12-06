@@ -172,8 +172,8 @@ def test_strings_in_sax_vsm_data_are_rejected():
     ],
 )
 def test_every_search_takes_none_an_int_or_a_generator(search):
-    """Before, brute force and RRA raised TypeError for a numpy Generator and for a NumPy
-    integer such as np.int64(3)."""
+    """Before, brute force and RRA raised TypeError for a numpy Generator and, on Python
+    3.11 and later, for a NumPy integer such as np.int64(3)."""
     expected = search(0)
     for rs in (None, 7, np.int64(3), np.uint8(3), np.random.default_rng(3)):
         assert search(rs) == expected
@@ -195,7 +195,15 @@ def test_every_search_takes_none_an_int_or_a_generator(search):
 )
 @pytest.mark.parametrize(
     "seed",
-    ["seed", 1.5, b"1", np.random.SeedSequence(1), np.random.PCG64(1), np.random.RandomState(1)],
+    [
+        "seed",
+        1.5,
+        b"1",
+        [1, 2],
+        np.random.SeedSequence(1),
+        np.random.PCG64(1),
+        np.random.RandomState(1),
+    ],
 )
 def test_one_rule_for_seed_types(search, accepted, seed):
     """Before, HOT-SAX passed random_state to numpy's default_rng, which took a SeedSequence,
