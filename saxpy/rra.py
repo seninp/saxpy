@@ -17,12 +17,11 @@ The entry point is :func:`find_discords_rra`. It is the variable-length
 counterpart to :func:`saxpy.hotsax.find_discords_hotsax`.
 """
 
-import random
 from dataclasses import dataclass
 
 import numpy as np
 
-from saxpy.discord import _below_tolerance, _check_win_size
+from saxpy.discord import _below_tolerance, _check_win_size, _no_candidate, _python_rng
 from saxpy.distance import euclidean
 from saxpy.impute import _impute
 from saxpy.paa import paa as _paa
@@ -195,7 +194,7 @@ def _find_best_rra_discord(
     n_intervals = len(intervals)
 
     for c in intervals:
-        if c.start in global_visited:
+        if not c.candidate or c.start in global_visited:
             continue
 
         # Exclusion zone scales with this interval's length (variable-length): an
@@ -287,6 +286,7 @@ class _Interval:
     start: int
     end: int
     cover: float = 0.0
+    candidate: bool = True  # False: a neighbour of the others, never reported itself
 
 
 def find_discords_rra(
@@ -321,9 +321,9 @@ def find_discords_rra(
         num_discords: how many discords to report.
         random_state: seed for the phase-2 shuffle that orders the
             nearest-neighbour search. Defaults to ``0`` so RRA is deterministic
-            out of the box (historical behavior). Pass any int -- or a
-            ``random.Random`` -- to choose a different reproducible trajectory,
-            or ``None`` for an unseeded one. Only the distance-call count and
+            out of the box (historical behavior). Pass any int, a
+            ``numpy.random.Generator`` or a ``random.Random`` to choose a different
+            trajectory, or ``None`` for an unseeded one. Only the distance-call count and
             search order depend on it; the reported discords do not.
         span_cache_mb: memory budget, in MiB, for caching z-normalized spans
             during the search (default 256). RRA compares the same grammar
@@ -340,7 +340,9 @@ def find_discords_rra(
         first). Every ``nn_distance`` is finite and at least
         :data:`saxpy.discord.DISCORD_TOLERANCE`. A candidate whose
         exclusion zone covers the start of every other candidate has no
-        neighbour and is skipped, and the search stops when the best remaining
+        neighbour and is skipped; so is a grammar-rule interval when no
+        interval of its length starts outside its exclusion zone
+        ``[start - length, end)`` (zero-coverage runs are kept). The search stops when the best remaining
         candidate's NN distance is below :data:`saxpy.discord.DISCORD_TOLERANCE`
         (1e-9; a repeat, exact or within rounding error), with one INFO log line. The
         list may therefore be shorter than ``num_discords``, or empty.
@@ -451,12 +453,28 @@ def find_discords_rra(
     # surfaces genuinely once-occurring patterns. To use coverage instead, swap
     # the sort key below for ``iv.cover``:
     #     intervals.sort(key=lambda iv: iv.cover)
+    # A rule interval is a candidate only if some interval of its length starts outside its
+    # exclusion zone [start - length, end). Otherwise its nearest neighbour is a shorter or
+    # longer interval resampled to its length, at a distance the resampling made up: on a
+    # periodic series the longest rule interval was reported (sin(2 pi t / 50), w 50:
+    # [203, 452) at 0.1418). Zero-coverage runs (rule -1) stay candidates. Either way every
+    # interval stays a neighbour of the others. jmotif-R and GrammarViz apply the same rule.
+    start_range = {}
+    for iv in intervals:
+        lo, hi = start_range.get(iv.end - iv.start, (iv.start, iv.start))
+        start_range[iv.end - iv.start] = (min(lo, iv.start), max(hi, iv.start))
+    for iv in intervals:
+        if iv.rule_id != -1:
+            length = iv.end - iv.start
+            lo, hi = start_range[length]
+            iv.candidate = lo < max(0, iv.start - length) or hi >= iv.end
+
     rule_frequency = {rid: len(rule.intervals) for rid, rule in grammar.items()}
     for iv in intervals:
         iv.cover = float(coverage[iv.start : iv.end].mean())
     intervals.sort(key=lambda iv: rule_frequency.get(iv.rule_id, 0))
 
-    rng = random_state if isinstance(random_state, random.Random) else random.Random(random_state)
+    rng = _python_rng(random_state)
     global_visited = set()
     discords = []
     # z-normalized (and PAA-reduced) spans, shared by every discord of this search.
@@ -481,7 +499,10 @@ def find_discords_rra(
         )
         # stop when no candidate has a neighbour (-1) or the best NN distance is below
         # DISCORD_TOLERANCE: a repeat, exact or within rounding error, is not a discord
-        if d.start == -1 or _below_tolerance(d.nn_distance, len(discords), num_discords, "RRA"):
+        if d.start == -1:
+            _no_candidate(len(discords), num_discords, "RRA")
+            break
+        if _below_tolerance(d.nn_distance, len(discords), num_discords, "RRA"):
             break
         discords.append(d)
         mark_start = max(0, d.start - (d.end - d.start))

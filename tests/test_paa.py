@@ -1,9 +1,11 @@
 """Testing PAA implementation."""
 
+import importlib
+
 import numpy as np
 import pytest
 
-from saxpy import paa
+paa = importlib.import_module("saxpy.paa")  # saxpy.paa is the function
 
 
 def test_paa1():

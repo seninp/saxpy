@@ -1,10 +1,12 @@
 """Testing znorm implementation."""
 
+import importlib
+
 import numpy as np
 import pytest
 from numpy import array, mean, std
 
-from saxpy import znorm
+znorm = importlib.import_module("saxpy.znorm")  # saxpy.znorm is the function
 
 
 def test_znorm():

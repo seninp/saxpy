@@ -1,6 +1,7 @@
 """Implements VSM."""
 
 import math
+from decimal import Decimal, InvalidOperation
 
 import numpy as np
 
@@ -227,22 +228,38 @@ def load_ucr_data(path):
 
     The format (shared by the jMotif Java/R demos) is one series per line:
     a class label in column 0, then the series values, whitespace- or
-    comma-separated. Labels are returned as strings (e.g. ``"1"``); a numeric
-    label like ``1.0000000e+000`` is normalized to its integer string ``"1"``.
-    Mirrors ``net.seninp.util.UCRUtils.readUCRData``.
+    comma-separated. Labels are returned as strings, as written, with one exception: a
+    label that is a whole number in decimal notation (``1``, ``01``, ``+1``, ``1.0``,
+    ``1.0000000e+000``) becomes its digits, ``"1"``. The test is exact, with no rounding
+    through float, so ``10000000000000001`` and ``10000000000000000`` stay two classes;
+    ``1.5`` and ``1.50`` stay as written. A label that is not a number (``"walk"``) is kept
+    as written. A label that is infinite or NaN in any spelling (``inf``, ``-Infinity``,
+    ``nan``, ``NaN``, ``sNaN``) raises ``ValueError`` naming the line (from 1), and so does
+    a series value that is not a number. Whole numbers of more than 4300 digits, Python's
+    limit for converting an int to text, are kept as written. jMotif Java truncates a numeric
+    label to an integer (``1.5`` reads as ``1``); saxpy does not.
     """
     data = {}
     with open(path) as fh:
-        for line in fh:
+        for row, line in enumerate(fh, start=1):
             parts = [p for p in line.replace(",", " ").split() if p]
             if not parts:
                 continue
             label = parts[0]
             try:
-                label = str(int(round(float(label))))
-            except ValueError:
-                pass
-            values = np.array([float(x) for x in parts[1:]])
+                number = Decimal(label)
+            except InvalidOperation:
+                number = None
+            if number is not None:
+                if not number.is_finite():
+                    raise ValueError(f"{path}: line {row}: the label {label!r} is not finite")
+                # a whole number of at most 4300 digits (Python's int-to-str limit)
+                if number == number.to_integral_value() and number.adjusted() < 4300:
+                    label = str(int(number))
+            try:
+                values = np.array([float(x) for x in parts[1:]])
+            except ValueError as e:
+                raise ValueError(f"{path}: line {row}: {e}") from None
             data.setdefault(label, []).append(values)
     return data
 
@@ -259,7 +276,7 @@ def train_tfidf(
     """Train SAX-VSM class vectors from labeled training series.
 
     ``labeled_data`` maps each class label to a sequence of training series
-    (as returned by :func:`load_ucr_data`). Each class becomes one merged word
+    (as returned by :func:`load_ucr_data`); the series may differ in length. Each class becomes one merged word
     bag (:func:`manyseries_to_wordbag`); the bags are then TF*IDF-weighted
     (:func:`bags_to_tfidf`). Returns the tfidf structure ready for
     :func:`classify_series`.
@@ -271,7 +288,7 @@ def train_tfidf(
     labeled_data = {label: _impute_each(sl) for label, sl in labeled_data.items()}
     bags = {
         label: manyseries_to_wordbag(
-            np.asarray(series_list),
+            series_list,
             win_size,
             paa_size,
             alphabet_size,

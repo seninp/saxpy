@@ -4,6 +4,17 @@ import math
 
 import numpy as np
 
+_SAX_TYPES = ("unidim", "independent", "energy", "repeat")
+
+
+def _check_sax_type(sax_type):
+    """Raise ``ValueError`` unless ``sax_type`` is one of ``_SAX_TYPES``, exactly."""
+    if not (isinstance(sax_type, str) and sax_type in _SAX_TYPES):
+        raise ValueError(
+            "sax_type must be one of 'unidim', 'independent', 'energy' or 'repeat', "
+            f"got {sax_type!r}"
+        )
+
 
 def _paa2(ts, paa_num):
     """Fractional-boundary PAA (matches jmotif-R ``_paa2`` / Java ``TSProcessor.paa``).
@@ -62,8 +73,11 @@ def paa(series, paa_segment_size, sax_type="unidim"):
     >>> paa([[1, 2, 3], [6, 5, 4]], 2, 'repeat')
     array([[1., 2., 3.],
            [6., 5., 4.]])
-    """
 
+    ``'unidim'`` and ``'independent'`` take a 1-D series (or one column), ``'repeat'`` and
+    ``'energy'`` a 2-D (time, dims) array; any other ``sax_type`` raises ``ValueError``.
+    """
+    _check_sax_type(sax_type)
     series = np.array(series)
     series_len = series.shape[0]
 
@@ -81,6 +95,11 @@ def paa(series, paa_segment_size, sax_type="unidim"):
         )
 
     if sax_type in ["repeat", "energy"]:
+        if series.ndim != 2:
+            raise ValueError(
+                f"sax_type={sax_type!r} expects a 2-D (time, dims) series, got shape "
+                f"{series.shape}."
+            )
         num_dims = series.shape[1]
     else:
         num_dims = 1

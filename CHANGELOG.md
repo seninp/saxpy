@@ -6,6 +6,79 @@ All notable changes to saxpy are documented here. This project adheres to
 ## [Unreleased]
 
 ### Changed
+- **RRA reports a grammar-rule interval only if an interval of its length starts outside its
+  exclusion zone** — since 2.0.0, a rule interval whose zone `[start - length, end)` left no
+  interval of its own length could still win: its nearest neighbour was a shorter or longer
+  interval resampled to its length, at a distance the resampling made up. On a periodic
+  series that was the longest rule interval: `sin(2 * pi * t / 50)` (600 points, w 50, PAA 4,
+  alphabet 4, `"none"`) gave [203, 452) at 0.1418 on master and [251, 500) at 0.1417 in 2.0.0
+  and 2.1.0. It now gives [0, 51) at 0.0179, whose closest interval of length 51, [301, 352),
+  is one sample out of phase; jmotif-R gives the same. Such an interval is still a neighbour
+  of the others, and zero-coverage runs (rule `-1`) stay candidates. On 60 random walks
+  (`default_rng(0..59)`, n 300, w 30, PAA 4, alphabet 4) the top discord changes in none with
+  `"none"`, 1 with `"exact"` and 3 with `"mindist"`, where a rule's occurrences can differ in
+  length. An exactly tiled pattern and the repeated sine in the tests now give no discord and
+  [0, 53) at 0.0403 (was [4, 253) at 0.142). On 120 walks the three discords equal an
+  exhaustive search under this rule.
+- **`cv_error` and `optimize_parameters` default to `random_state=0`** — since 2.0.0, k-fold
+  CV without a seed drew new folds on every call (six calls on one data set could give six
+  different errors), so DIRECT compared points under different splits. Every call now
+  uses the same folds unless the caller passes another seed; `None` still draws new folds.
+  Leave-one-out CV, the default, does not shuffle and does not change.
+- **An unknown `nr_strategy` or `sax_type` is an error** — since 2.0.0, any `nr_strategy`
+  other than `"exact"` and `"mindist"` meant no reduction (`"EXACT"` kept all 191 windows of a
+  200-point walk at w 10, PAA 3, where `"exact"` keeps 104), and any other `sax_type` ran the
+  1-D branch (`paa([1, 2, 3, 4], 2, "bogus")` gave `[1.5, 3.5]`). `sax_via_window`, and
+  through it every SAX, discord and SAX-VSM function, now raises `ValueError: nr_strategy must
+  be one of 'exact', 'mindist', 'none' or None, got 'EXACT'` or `sax_type must be one of
+  'unidim', 'independent', 'energy' or 'repeat', got ...`; `paa` raises the second. `"none"`,
+  the RRA default, is accepted and means `None`. `cv_error`, `optimize_parameters` and
+  `find_discords_hotsax` check before any other work.
+- **A series is converted to a float array first: `None` is NaN, a string is an error** —
+  every function that imputes NaN now converts its input before imputing. `None` became NaN
+  only after imputation, so on master its window became zeros: `sax_by_chunking([None, 1, 2,
+  3], 2)` gave `bb`, 2.1.0 gave `cc` and 2.0.0 raised `TypeError`; it now gives `ac`, the
+  words of `[1, 1, 2, 3]`. A string raised `TypeError` in 2.0.0 and was parsed in 2.1.0 and on
+  master (`['nan', '1', '2', '3']` gave `cc` and `bb`); it now raises
+  `ValueError: series must be numeric, got 'nan' at index 0`. `interpolate_nan` follows the
+  same rules.
+- **`train_tfidf` takes series of different lengths** — since 2.0.0 it stacked each class into
+  one array and raised `ValueError: setting an array element with a sequence` for a class
+  whose series differ in length, although `load_ucr_data` reads such files.
+- **`load_ucr_data` keeps labels as written** — since 2.0.0 every numeric label was rounded,
+  so 1.5, 2 and 2.4999 loaded as one class `"2"`; a label went through float, so
+  10000000000000001 and 10000000000000000 also loaded as one class; and `inf` raised
+  `OverflowError`. A whole number in decimal notation is still normalized to its digits
+  (`1.0000000e+000`, `1.0`, `01` and `+1` are `"1"`), now exactly, so those two stay apart;
+  any other label is kept as written (`1.5` and `1.50` are two classes). A label that is
+  infinite or NaN in any spelling raises `ValueError` naming the file and line: that includes
+  `nan` and `NaN`, which 2.0.0 and 2.1.0 loaded as a class of their own. A series value that
+  is not a number (`NA`) raises `ValueError` naming the file and line too, where it raised
+  `could not convert string to float` alone. jMotif Java truncates a numeric label to an
+  integer (`1.5` reads as `1`), so its classes can differ from saxpy's.
+- **Every discord search takes `None`, an int or a `numpy.random.Generator`** — since 2.0.0,
+  brute force and RRA raised `TypeError` for a Generator, and on Python 3.11 and later for a
+  NumPy integer such as `np.int64(3)`; HOT-SAX took both. NumPy integers now work in all
+  three. A Generator seeds brute force's and RRA's own `random.Random` from one draw; brute
+  force and RRA still take a `random.Random` too, HOT-SAX does not. Results do not depend on
+  the seed. Any other type raises `TypeError` naming the accepted ones, in all three
+  searches: brute force and RRA no longer take a float, a str or bytes, which they passed to
+  `random.Random`, and HOT-SAX no longer takes a `SeedSequence`, a bit generator such as
+  `PCG64` or a `RandomState`, which it passed to `numpy.random.default_rng` (its docstring
+  named an int or a Generator).
+- **`saxpy.znorm` and `saxpy.paa` are always the functions** — from 2.0.1, which exported the
+  functions, to 2.1.0, importing a submodule (`import saxpy.sax`, which every SAX function
+  does) turned them into the submodules; in 2.0.0, `from saxpy import znorm` gave the module.
+  Code that used `from saxpy import znorm` and then `znorm.znorm(x)` must now call `znorm(x)`.
+  `import saxpy.znorm as m` and `import saxpy.paa as m` now bind the functions too, because
+  that form reads the package attribute; import the modules with
+  `importlib.import_module("saxpy.znorm")` or `from saxpy.znorm import ...`. The znorm and
+  insect notebooks are updated.
+- **Wrong-shape input gives a message** — `znorm` on a 3-D array raises `ValueError: znorm
+  takes a 1-D series or a 2-D (time, dims) array` (master: a bare `AssertionError`, gone under
+  `python -O`; 2.1.0: `m has more than 2 dimensions`); `paa(..., "repeat")` and
+  `sax_via_window(..., sax_type="independent")` or `"repeat"` on a 1-D series raise
+  `ValueError` where they raised `IndexError`.
 - **`inf` and `-inf` in a series are rejected** — every function that imputes NaN (listed in
   the NaN entry below) and `interpolate_nan` itself now raise
   `ValueError: series must be finite, got Inf at index N` (or `-Inf`) for the first infinite
@@ -262,6 +335,11 @@ All notable changes to saxpy are documented here. This project adheres to
   discords found so far, often `[]`, with no log line. They now log one INFO line,
   `HOT-SAX: stopped after 0 of 2 discords: no remaining candidate has a neighbour outside its
   exclusion zone`, as they do at the tolerance stop.
+- **RRA logs when no candidate has a neighbour** — when no remaining candidate interval has
+  a neighbour outside its exclusion zone, RRA returned the discords found so far without a
+  word; it now logs the same INFO line as brute force and HOT-SAX. With `"mindist"`, a walk
+  whose words have no repeated digram gets no grammar rule, and its one interval, the
+  uncovered run over the whole series, has no neighbour: RRA returns `[]`.
 - **RRA compares zero-coverage runs at their own spans** — since 2.0.0, RRA stored each
   uncovered run (rule `-1`) as series positions but read it back through the SAX token index.
   With `nr_strategy="exact"` or `"mindist"` the lookup raised `IndexError` (25 and 31 of 60

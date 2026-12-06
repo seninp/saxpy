@@ -51,6 +51,35 @@ def _no_candidate(found, requested, search):
     )
 
 
+def _check_seed(random_state, python_rng=False):
+    """Raise ``TypeError`` unless ``random_state`` is ``None``, an int (NumPy integers
+    included) or a ``numpy.random.Generator``; with ``python_rng`` a ``random.Random`` is
+    accepted too. The one rule for every discord search's ``random_state``."""
+    if random_state is None or isinstance(random_state, numbers.Integral | np.random.Generator):
+        return
+    if python_rng and isinstance(random_state, random.Random):
+        return
+    accepted = (
+        "None, an int, a numpy.random.Generator or a random.Random"
+        if python_rng
+        else "None, an int or a numpy.random.Generator"
+    )
+    raise TypeError(f"random_state must be {accepted}, got {type(random_state).__name__}")
+
+
+def _python_rng(random_state):
+    """A ``random.Random`` for ``random_state``: ``None`` or an int seeds a new one, a
+    ``random.Random`` is used as is, and a ``numpy.random.Generator`` seeds a new one from
+    one draw (so the Generator advances, as any use of it does)."""
+    _check_seed(random_state, python_rng=True)
+    if isinstance(random_state, random.Random):
+        return random_state
+    if isinstance(random_state, np.random.Generator):
+        return random.Random(int(random_state.integers(2**63)))
+    # random.Random takes only a Python int (or None): np.int64(3) raises TypeError
+    return random.Random(None if random_state is None else int(random_state))
+
+
 def _check_win_size(win_size, n):
     """Raise ``ValueError`` unless ``win_size`` is an integer from 1 to ``n``, the series
     length. ``True`` and ``False`` are not window sizes."""
@@ -77,7 +106,8 @@ def find_discords_brute_force(
     returns fewer than ``num_discords`` discords, or none, and logs one INFO line.
     jmotif-sax and jmotif-R stop there too.
 
-    ``random_state`` is accepted for backward compatibility but is now **inert**:
+    ``random_state`` (``None``, an int, a ``numpy.random.Generator`` or a
+    ``random.Random``) is accepted for backward compatibility but is now **inert**:
     the search computes every candidate's exact nearest-neighbour distance with a
     single vectorized pass (no random visit order, no early abandoning), so there
     is no trajectory for a seed to influence. The returned discords are identical
@@ -90,7 +120,7 @@ def find_discords_brute_force(
     _check_znorm_threshold(znorm_threshold)
     series = _impute(series)
     _check_win_size(win_size, len(series))
-    rng = random_state if isinstance(random_state, random.Random) else random.Random(random_state)
+    rng = _python_rng(random_state)
 
     discords = list()
 
