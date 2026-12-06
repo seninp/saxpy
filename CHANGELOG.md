@@ -482,7 +482,10 @@ All notable changes to saxpy are documented here. This project adheres to
 - **Two tier-B RRA pins hold exactly again** — after the RePair and z-normalization changes
   above, the ecg0606 NN distances at w = 100 and w = 120 differed from their pins in the last
   bit and passed only through the 1e-12 tolerance. The pins now hold the current values
-  (0.052737154374302236 and 0.04701224418235895); the spans do not change.
+  (0.052737154374302236 and 0.04701224418235895) and compare them with `==`, which passes on
+  every CI job (Linux and Windows, Python 3.10 to 3.13; macOS, 3.10 and 3.13); as first
+  written they kept `abs=1e-12`, so a last-bit change still passed. The spans do not change.
+  Every other tolerance on a pinned result now has a comment saying why it is there.
 
 ## [2.1.0] — 2026-12-03
 
