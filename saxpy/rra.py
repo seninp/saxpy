@@ -21,7 +21,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from saxpy.discord import _below_tolerance, _check_win_size, _python_rng
+from saxpy.discord import _below_tolerance, _check_win_size, _no_candidate, _python_rng
 from saxpy.distance import euclidean
 from saxpy.impute import _impute
 from saxpy.paa import paa as _paa
@@ -499,7 +499,10 @@ def find_discords_rra(
         )
         # stop when no candidate has a neighbour (-1) or the best NN distance is below
         # DISCORD_TOLERANCE: a repeat, exact or within rounding error, is not a discord
-        if d.start == -1 or _below_tolerance(d.nn_distance, len(discords), num_discords, "RRA"):
+        if d.start == -1:
+            _no_candidate(len(discords), num_discords, "RRA")
+            break
+        if _below_tolerance(d.nn_distance, len(discords), num_discords, "RRA"):
             break
         discords.append(d)
         mark_start = max(0, d.start - (d.end - d.start))

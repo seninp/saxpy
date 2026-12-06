@@ -3,6 +3,7 @@
 wrong-shape input (SXP2-F22)."""
 
 import random
+import re
 
 import numpy as np
 import pytest
@@ -55,12 +56,37 @@ def test_unknown_nr_strategy_is_rejected(call):
     [
         lambda t: sax_via_window(WALK, 20, 4, 4, None, sax_type=t),
         lambda t: find_discords_hotsax(WALK, 20, 1, 4, 4, sax_type=t),
+        lambda t: paa([1.0, 2.0, 3.0, 4.0], 2, t),
     ],
 )
-def test_unknown_sax_type_is_rejected(call):
-    """Before, any other sax_type ran the 'unidim' branch."""
+@pytest.mark.parametrize("sax_type", ["unidimm", "bogus", "UNIDIM", "", None, 1])
+def test_unknown_sax_type_is_rejected(call, sax_type):
+    """Before, any other sax_type ran the 'unidim' branch: paa([1, 2, 3, 4], 2, 'bogus')
+    gave [1.5, 3.5]."""
+    message = (
+        "^sax_type must be one of 'unidim', 'independent', 'energy' or 'repeat', "
+        f"got {re.escape(repr(sax_type))}$"
+    )
+    with pytest.raises(ValueError, match=message):
+        call(sax_type)
+
+
+def test_paa_takes_every_sax_type():
+    assert paa([1.0, 2.0, 3.0, 4.0], 2, "unidim").tolist() == [1.5, 3.5]
+    assert paa([1.0, 2.0, 3.0, 4.0], 2, "independent").tolist() == [1.5, 3.5]
+    two = [[1.0, 6.0], [2.0, 5.0], [3.0, 4.0], [4.0, 3.0]]
+    assert paa(two, 2, "repeat").tolist() == [[1.5, 5.5], [3.5, 3.5]]
+    assert paa(two, 2, "energy").tolist() == [[1.5, 5.5], [3.5, 3.5]]
+
+
+def test_hotsax_checks_its_arguments_before_any_other_work():
+    """The window is longer than the series, so a later check would raise about win_size."""
     with pytest.raises(ValueError, match=TYPE_MESSAGE):
-        call("unidimm")
+        find_discords_hotsax(WALK[:10], 20, 1, 4, 4, sax_type="unidimm")
+    with pytest.raises(TypeError, match=r"^random_state must be None, an int or a numpy"):
+        find_discords_hotsax(WALK[:10], 20, 1, 4, 4, random_state="seed")
+    with pytest.raises(TypeError, match=r"Generator, got Random$"):
+        find_discords_hotsax(WALK, 20, 1, 4, 4, random_state=random.Random(1))
 
 
 def test_none_spelled_out_keeps_every_window():
@@ -100,6 +126,34 @@ def test_strings_are_rejected(call):
         call([0.0, 1.0, "2", 3.0])
 
 
+@pytest.mark.parametrize(
+    "series, message",
+    [
+        ([0.0, b"1", 2.0, 3.0], r"^series must be numeric, got b'1' at index 1$"),
+        (
+            np.array(["nan", 1.0, 2.0, 3.0], dtype=object),
+            r"^series must be numeric, got 'nan' at index 0$",
+        ),
+        (
+            np.array([1.0, 2.0, "3", 4.0], dtype=object),
+            r"^series must be numeric, got '3' at index 2$",
+        ),
+    ],
+)
+def test_bytes_and_object_arrays_are_scanned(series, message):
+    with pytest.raises(ValueError, match=message):
+        interpolate_nan(series)
+    with pytest.raises(ValueError, match=message):
+        sax_by_chunking(series, 2)
+
+
+def test_a_string_in_two_dimensions_names_row_and_column():
+    rows = np.column_stack([WALK[:30], WALK[30:60]]).astype(object)
+    rows[10, 1] = "x"
+    with pytest.raises(ValueError, match=r"^series must be numeric, got 'x' at index \(10, 1\)$"):
+        sax_via_window(rows, 10, 3, 3, None, sax_type="independent")
+
+
 def test_strings_in_sax_vsm_data_are_rejected():
     data = {"a": [list(ROWS[0][:5]) + ["x"]] + list(ROWS[1:3]), "b": list(ROWS[3:])}
     with pytest.raises(ValueError, match=r"^series must be numeric, got 'x' at index 5$"):
@@ -118,10 +172,44 @@ def test_strings_in_sax_vsm_data_are_rejected():
     ],
 )
 def test_every_search_takes_none_an_int_or_a_generator(search):
-    """Before, brute force and RRA raised TypeError for a numpy Generator."""
+    """Before, brute force and RRA raised TypeError for a numpy Generator and for a NumPy
+    integer such as np.int64(3)."""
     expected = search(0)
-    for rs in (None, 7, np.random.default_rng(3)):
+    for rs in (None, 7, np.int64(3), np.uint8(3), np.random.default_rng(3)):
         assert search(rs) == expected
+
+
+@pytest.mark.parametrize(
+    "search, accepted",
+    [
+        (lambda rs: find_discords_brute_force(WALK, 20, 2, random_state=rs), "random.Random"),
+        (
+            lambda rs: find_discords_hotsax(WALK, 20, 2, 4, 4, random_state=rs),
+            "numpy.random.Generator",
+        ),
+        (
+            lambda rs: find_discords_rra(WALK, 20, 4, 4, "none", 0.01, 2, random_state=rs),
+            "random.Random",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "seed",
+    ["seed", 1.5, b"1", np.random.SeedSequence(1), np.random.PCG64(1), np.random.RandomState(1)],
+)
+def test_one_rule_for_seed_types(search, accepted, seed):
+    """Before, HOT-SAX passed random_state to numpy's default_rng, which took a SeedSequence,
+    a PCG64 or a RandomState and raised its own message for a str; brute force and RRA
+    passed it to random.Random, which took a str, a float or bytes."""
+    with pytest.raises(TypeError, match=rf"^random_state must be None, an int.* {accepted}, got "):
+        search(seed)
+
+
+def test_a_generator_seed_advances_the_generator():
+    g = np.random.default_rng(3)
+    before = g.bit_generator.state
+    find_discords_brute_force(WALK, 20, 1, random_state=g)
+    assert g.bit_generator.state != before
 
 
 @pytest.mark.parametrize(

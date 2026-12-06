@@ -109,6 +109,21 @@ def test_one_log_line_when_no_window_has_a_neighbour(name, caplog):
     ]
 
 
+def test_rra_logs_when_no_candidate_has_a_neighbour(caplog):
+    """With 'mindist' this walk keeps too few words for a repeated digram, so RePair builds
+    no rule; the one interval, the zero-coverage run [0, 300), has no neighbour outside
+    its zone. RRA returned [] without a word."""
+    x = np.random.default_rng(0).standard_normal(300).cumsum()
+    with caplog.at_level(logging.INFO, logger="saxpy"):
+        assert find_discords_rra(x, 30, 4, 4, "mindist", 0.01, 3) == []
+    records = [r for r in caplog.records if "no remaining candidate" in r.getMessage()]
+    assert [r.getMessage() for r in records] == [
+        "RRA: stopped after 0 of 3 discords: no remaining candidate has a neighbour "
+        "outside its exclusion zone"
+    ]
+    assert records[0].levelno == logging.INFO
+
+
 def test_distance_just_above_tolerance_is_reported():
     """The test is strict: a candidate at or above 1e-9 is still a discord. A repeat
     shifted by 2e-9 * N(0, 1) has NN distances of order 1e-8."""

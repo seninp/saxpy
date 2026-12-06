@@ -66,3 +66,16 @@ def test_zero_coverage_runs_stay_candidates():
     x = np.random.default_rng(37).standard_normal(300).cumsum()
     found = find_discords_rra(x, 30, 4, 4, "mindist", 0.01, 1)
     assert [(d.rule_id, d.start, d.end) for d in found] == [(-1, 287, 300)]
+
+
+def test_a_twin_starting_at_the_zone_end_counts(monkeypatch):
+    """The zone [start - length, end) is half-open: an interval of the same length that
+    starts at ``end`` is outside it. Walk 111 (n 160, w 8, PAA 3, alphabet 3, "exact") has
+    a rule interval [22, 40) whose only such twin starts at 40."""
+    x = np.random.default_rng(111).standard_normal(160).cumsum()
+    _, intervals = _intervals(monkeypatch, x, 8, 3, 3, "exact", 0.01, 3)
+    ((rule_id, _, _, candidate),) = [iv for iv in intervals if iv[1:3] == (22, 40)]
+    assert rule_id != -1
+    twins = [s for _, s, e, _ in intervals if e - s == 18 and not 4 <= s < 40]
+    assert twins == [40]
+    assert candidate

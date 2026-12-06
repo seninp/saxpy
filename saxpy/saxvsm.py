@@ -1,6 +1,7 @@
 """Implements VSM."""
 
 import math
+from decimal import Decimal, InvalidOperation
 
 import numpy as np
 
@@ -227,11 +228,16 @@ def load_ucr_data(path):
 
     The format (shared by the jMotif Java/R demos) is one series per line:
     a class label in column 0, then the series values, whitespace- or
-    comma-separated. Labels are returned as strings, as written, except that a
-    whole number such as ``1.0000000e+000`` is normalized to ``"1"``; ``1.5`` stays
-    ``"1.5"``. A label that is not a number (``"walk"``) is kept as written. A label
-    ``inf``, ``-inf`` or ``nan`` raises ``ValueError`` naming the line (from 1).
-    Mirrors ``net.seninp.util.UCRUtils.readUCRData``.
+    comma-separated. Labels are returned as strings, as written, with one exception: a
+    label that is a whole number in decimal notation (``1``, ``01``, ``+1``, ``1.0``,
+    ``1.0000000e+000``) becomes its digits, ``"1"``. The test is exact, with no rounding
+    through float, so ``10000000000000001`` and ``10000000000000000`` stay two classes;
+    ``1.5`` and ``1.50`` stay as written. A label that is not a number (``"walk"``) is kept
+    as written. A label that is infinite or NaN in any spelling (``inf``, ``-Infinity``,
+    ``nan``, ``NaN``, ``sNaN``) raises ``ValueError`` naming the line (from 1), and so does
+    a series value that is not a number. Whole numbers of more than 4300 digits, Python's
+    limit for converting an int to text, are kept as written. jMotif Java truncates a numeric
+    label to an integer (``1.5`` reads as ``1``); saxpy does not.
     """
     data = {}
     with open(path) as fh:
@@ -241,15 +247,19 @@ def load_ucr_data(path):
                 continue
             label = parts[0]
             try:
-                number = float(label)
-            except ValueError:
+                number = Decimal(label)
+            except InvalidOperation:
                 number = None
             if number is not None:
-                if not math.isfinite(number):
+                if not number.is_finite():
                     raise ValueError(f"{path}: line {row}: the label {label!r} is not finite")
-                if number.is_integer():
+                # a whole number of at most 4300 digits (Python's int-to-str limit)
+                if number == number.to_integral_value() and number.adjusted() < 4300:
                     label = str(int(number))
-            values = np.array([float(x) for x in parts[1:]])
+            try:
+                values = np.array([float(x) for x in parts[1:]])
+            except ValueError as e:
+                raise ValueError(f"{path}: line {row}: {e}") from None
             data.setdefault(label, []).append(values)
     return data
 
