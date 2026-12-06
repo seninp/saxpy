@@ -2,7 +2,13 @@
 
 import numpy as np
 
-from saxpy.discord import _below_tolerance, _check_seed, _check_win_size, _no_candidate
+from saxpy.discord import (
+    _below_tolerance,
+    _check_num_discords,
+    _check_seed,
+    _check_win_size,
+    _no_candidate,
+)
 from saxpy.distance import euclidean, squared_distances
 from saxpy.impute import _impute
 from saxpy.sax import _check_strategy, sax_via_window
@@ -38,8 +44,8 @@ def find_discords_hotsax(
     the historical unseeded behavior (a fresh, independently-seeded generator each
     call; the visit order, and only the visit order, is nondeterministic). The
     returned discords are identical either way. A negative int raises ``ValueError``,
-    and any other type, ``True`` and ``False`` included, ``TypeError``, before any other
-    work, as in brute force and RRA, which take a ``random.Random`` as well.
+    and any other type, ``True`` and ``False`` included, ``TypeError``, before the series
+    is imputed, as in brute force and RRA, which take a ``random.Random`` as well.
 
     The search stops when the best remaining nearest-neighbour distance is below
     :data:`saxpy.discord.DISCORD_TOLERANCE` (1e-9), as brute force does, so it can
@@ -48,10 +54,17 @@ def find_discords_hotsax(
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
     raises ``ValueError``, and so does a ``win_size`` that is not an integer from 1 to
     the series length.
+
+    ``num_discords`` must be an int >= 1 (NumPy integers included): 0 or a negative int
+    raises ``ValueError``, and any other type, ``True`` and ``False`` included,
+    ``TypeError``. The arguments are checked in this order: ``znorm_threshold``,
+    ``sax_type``, ``random_state``, ``num_discords``, then, after imputing the series,
+    ``win_size``; ``paa_size`` and ``alphabet_size`` are checked when the words are built.
     """
     _check_znorm_threshold(znorm_threshold)
     _check_strategy(None, sax_type)
     _check_seed(random_state)
+    _check_num_discords(num_discords)
     series = _impute(series)
     _check_win_size(win_size, len(series))
     rng = (

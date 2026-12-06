@@ -274,6 +274,55 @@ def test_zero_and_large_seeds_still_work(name):
         assert SEARCHES[name](WALK, rs) == expected
 
 
+# --- ruling 68: the discord count ----------------------------------------------------
+
+COUNTED = {
+    "brute_force": lambda x, k, rs=None: find_discords_brute_force(x, 20, k, random_state=rs),
+    "hotsax": lambda x, k, rs=None: find_discords_hotsax(x, 20, k, 4, 4, random_state=rs),
+    "rra": lambda x, k, rs=0: find_discords_rra(x, 20, 4, 4, "none", 0.01, k, random_state=rs),
+}
+
+
+@pytest.mark.parametrize("name", sorted(COUNTED))
+@pytest.mark.parametrize("count", [0, -1, np.int64(0), np.int8(-3)])
+def test_a_count_below_one_is_rejected(name, count):
+    """Before, all three searches returned [] for any count below 1."""
+    message = rf"^num_discords must be an int >= 1, got {int(count)}$"
+    with pytest.raises(ValueError, match=message):
+        COUNTED[name](WALK, count)
+
+
+@pytest.mark.parametrize("name", sorted(COUNTED))
+@pytest.mark.parametrize(
+    "count, type_name",
+    [(True, "bool"), (False, "bool"), (np.True_, type(np.True_).__name__), (2.0, "float")],
+)
+def test_a_bool_or_float_count_is_rejected(name, count, type_name):
+    """Before, True searched for one discord, False for none, and 2.0 for two."""
+    with pytest.raises(TypeError, match=rf"^num_discords must be an int, got {type_name}$"):
+        COUNTED[name](WALK, count)
+
+
+@pytest.mark.parametrize("name", sorted(COUNTED))
+def test_the_count_is_checked_after_the_seed_and_before_any_work(name):
+    """A series with no valid value would raise its own error during imputation, and a
+    window longer than the series its own after it."""
+    with pytest.raises(ValueError, match=r"^num_discords must be an int >= 1, got 0$"):
+        COUNTED[name](np.full(200, np.nan), 0)
+    with pytest.raises(ValueError, match=r"^num_discords must be an int >= 1, got 0$"):
+        COUNTED[name](WALK[:10], 0)
+    with pytest.raises(ValueError, match=r"^random_state must be an int >= 0, got -1$"):
+        COUNTED[name](WALK, 0, -1)
+
+
+@pytest.mark.parametrize("name", sorted(COUNTED))
+def test_counts_of_one_and_more_still_work(name):
+    one = COUNTED[name](WALK, 1)
+    assert len(one) == 1
+    assert COUNTED[name](WALK, np.int64(1)) == one
+    assert COUNTED[name](WALK, 2)[:1] == one
+
+
 # --- SXP2-F21 -------------------------------------------------------------------------
 
 
