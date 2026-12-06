@@ -15,9 +15,10 @@ All notable changes to saxpy are documented here. This project adheres to
   in jmotif-sax, in `znorm`, the SAX conversions and the three searches; it was the window
   minus its mean, unscaled. It gets the middle letter (above 0 for an even alphabet), and
   discords change on series with flat stretches (#29).
-- **z-normalization uses jmotif-sax's arithmetic** (sequential sums, `var = (sum(d**2) -
-  sum(d)**2 / n) / n` clamped at 0): a constant window at a large offset such as 8.3e13 gets
-  the middle letter, and elsewhere distances can move in the last bit (#29).
+- **z-normalization uses the arithmetic of jmotif-sax 2.1.0 (to be released)** (sequential
+  sums, `var = (sum(d**2) - sum(d)**2 / n) / n` clamped at 0): a constant window at a large
+  offset such as 8.3e13 gets the middle letter, and elsewhere distances can move in the last
+  bit (#29).
 - **A one-point window gets the middle letter** in `sax_via_window`'s `"unidim"` and
   `"independent"` modes, as in jmotif-sax and jmotif-R; `"repeat"` keeps its raw values (#29).
 - **The alphabet cuts are the correctly rounded normal quantiles,** hard-coded;
@@ -33,15 +34,16 @@ All notable changes to saxpy are documented here. This project adheres to
   SAX strings, and RRA results with them (#30).
 - **RRA compares a candidate with every interval outside its exclusion zone;** it skipped
   intervals that start where an occurrence of its own rule starts, and could report the wrong
-  discord. On ecg0606 it computes 3.4% more distances, and the README call takes 5–6% longer.
+  discord. On ecg0606 (w = 100, PAA 4, alphabet 4, two discords) it computes 3.4% more
+  distances, and the README call takes 5–6% longer.
   jmotif-R and GrammarViz make the same change in their next releases (#41).
 - **RRA reports a grammar-rule interval only if an interval of its own length starts outside
   its exclusion zone;** zero-coverage runs stay candidates. On 60 random walks the top discord
   changed in 1 with `"exact"`, 3 with `"mindist"` and none with `"none"` (#42).
 - **Discord distances are summed left to right,** so brute-force and HOT-SAX distances have the
   bits of jmotif-sax at commit e66ecee. Distances change in the last bit or two, positions only
-  at near-ties. HOT-SAX takes up to 1.36× and RRA up to 1.21× as long; brute force is faster on
-  long series and 1.34× as long at n = 2,299 (#34).
+  at near-ties. At the README settings, HOT-SAX takes up to 1.36× and RRA up to 1.21× as long;
+  brute force is faster on long series and 1.34× as long at n = 2,299 (#34).
 - **SAX-VSM cosine sums run in sorted word order,** so distances, classifications and CV errors
   have the same bits in every Python process; two tied classes could come out in either order
   (#41).

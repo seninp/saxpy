@@ -532,7 +532,7 @@ That spread of up to about 200× per distance is larger than the differences bet
 algorithms at these sizes, so wall-clock time ranks implementation styles rather than
 algorithms. At n = 21,600, for example, RRA computes 0.12% of brute force's distances but takes
 about 20% of its search time (10.8 s vs 45.2 s). The per-distance figures and these ratios are
-rounded to one significant digit, because two cells below were measured on a loaded machine.
+rounded to one significant digit, because most cells below were measured on a loaded machine.
 Compare algorithms by distance calls; use wall-clock time to estimate how long a job takes in
 saxpy.
 
@@ -564,9 +564,12 @@ over the SAX word string, not the raw series.
 | | *prep, all four lengths* | | | *0.02–0.24* | *0.07–1.13* | *0.07–1.22* |
 
 The brute-force cells of the first three rows were measured again one process at a time, pinned
-to one core with single-threaded BLAS, with the 1-minute load average below 2. \*The two marked
-cells were measured on a loaded machine and are high: a rerun at a 1-minute load of 1.2–2.3 gave
-about 109 s and 5.0 s.
+to one core with single-threaded BLAS, with the 1-minute load average below 2. The other cells,
+and the `span_cache_mb=0` figures below, come from a run at a 1-minute load of 6–12. A rerun of
+the HOT-SAX and RRA cells and the mitdbx_108 SAX cell at a load of 1.2–2.3 gave values 1–9%
+lower for the unmarked cells and 19–27% lower for the two marked ones (\*about 109 s and
+5.0 s). The other SAX via window cells and the RePair cells were not run again.
+
 **Peak memory, MiB above baseline (`tracemalloc`):**
 
 | n | dataset | SAX via window | RePair | brute-force | HOT-SAX | RRA |
