@@ -49,6 +49,8 @@ dev = [
     "ruff",
     "mypy",
     "pre-commit",
+    # tests/test_cuts.py runs scripts/correct_cuts.py and compares its table with the literals
+    "mpmath",
 ]
 
 [tool.hatch.build.targets.wheel]

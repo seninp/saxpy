@@ -33,7 +33,9 @@ def test_whole_numbers_are_compared_exactly(tmp_path):
     """Before, a label went through float, so integers above 2**53 merged:
     10000000000000001 and 10000000000000000 loaded as one class."""
     labels = ["10000000000000001", "10000000000000000", "1", "1.0", "01", "+1", "1e0", "1."]
-    data = load_ucr_data(_write(tmp_path, labels + ["1.5", "1.50", "-0", "1e3", "1e5000"]))
+    big = "9" * 4301  # 4301 digits: over the limit, kept as written
+    edge = ["1e4299", "1e4300", "-1e4300", big, "1e5000"]
+    data = load_ucr_data(_write(tmp_path, labels + ["1.5", "1.50", "-0", "1e3"] + edge))
     assert {k: len(v) for k, v in data.items()} == {
         "10000000000000001": 1,
         "10000000000000000": 1,
@@ -42,7 +44,11 @@ def test_whole_numbers_are_compared_exactly(tmp_path):
         "1.50": 1,
         "0": 1,
         "1000": 1,
-        "1e5000": 1,  # over 4300 digits: kept as written
+        "1" + "0" * 4299: 1,  # 1e4299 has 4300 digits, the most Python converts to text
+        "1e4300": 1,
+        "-1e4300": 1,
+        big: 1,
+        "1e5000": 1,
     }
 
 

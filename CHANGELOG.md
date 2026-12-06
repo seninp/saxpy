@@ -63,13 +63,14 @@ All notable changes to saxpy are documented here. This project adheres to
   force and RRA still take a `random.Random` too, HOT-SAX does not. Results do not depend on
   the seed. Any other type raises `TypeError` naming the accepted ones, in all three
   searches: brute force and RRA no longer take a float, a str or bytes, which they passed to
-  `random.Random`, and HOT-SAX no longer takes a `SeedSequence`, a bit generator such as
-  `PCG64` or a `RandomState`, which it passed to `numpy.random.default_rng` (its docstring
-  named an int or a Generator).
-- **`saxpy.znorm` and `saxpy.paa` are always the functions** — from 2.0.1, which exported the
-  functions, to 2.1.0, importing a submodule (`import saxpy.sax`, which every SAX function
-  does) turned them into the submodules; in 2.0.0, `from saxpy import znorm` gave the module.
-  Code that used `from saxpy import znorm` and then `znorm.znorm(x)` must now call `znorm(x)`.
+  `random.Random`, and HOT-SAX no longer takes a sequence of ints (`[1, 2]`), a
+  `SeedSequence`, a bit generator such as `PCG64` or a `RandomState`, which it passed to
+  `numpy.random.default_rng` (its docstring named an int or a Generator).
+- **`saxpy.znorm` and `saxpy.paa` are always the functions** — in every release
+  `from saxpy import znorm` gave the module; from 2.0.1 to 2.1.0 `saxpy.znorm` gave the
+  function only on its first access (the lazy export then loaded the submodule, which
+  replaced it), and importing a submodule such as `saxpy.sax` replaced it too. Code that used
+  `from saxpy import znorm` and then `znorm.znorm(x)` must now call `znorm(x)`.
   `import saxpy.znorm as m` and `import saxpy.paa as m` now bind the functions too, because
   that form reads the package attribute; import the modules with
   `importlib.import_module("saxpy.znorm")` or `from saxpy.znorm import ...`. The znorm and
@@ -89,6 +90,14 @@ All notable changes to saxpy are documented here. This project adheres to
   `cccccccc` (`dccccbaa` without it), and brute force and HOT-SAX (w = 20) reported
   (47, 4.472) and (73, 4.472), the distance of the zero window, instead of (48, 4.639) and
   (73, 4.565). The NaN entry below, as first written, said infinities are left as they are.
+- **A NaN gap whose fill overflows is rejected** — a gap between two finite values far
+  apart, as in `[1.7e308, nan, -1.7e308]`, overflowed in the interpolation. No release has
+  NaN imputation; on master, `interpolate_nan` returned `[1.7e308, -inf, -1.7e308]`, and
+  `[0, nan, nan, 1e308]` gave `[0, 3.33e307, inf, 1e308]`. Every function that imputes NaN now raises
+  `ValueError: series must be finite, got -Inf at index 1` (or `Inf`), naming the first filled
+  position that is not finite, counted from 0; a 2-D series gives `(row, column)`. A gap that
+  fits, such as `[8e307, nan, -8e307]`, is still filled (`0.0`). Other imputed values keep
+  their bits: the vectors shared with jmotif-sax and jmotif-R hash as before.
 - **RRA compares a candidate with every interval outside its exclusion zone** — since 2.0.0,
   after comparing an occurrence of the candidate's own rule, RRA skipped every interval that
   starts where that occurrence starts, including intervals of other rules and other lengths.
@@ -130,12 +139,23 @@ All notable changes to saxpy are documented here. This project adheres to
   brute force failed inside NumPy (`can only specify one unknown dimension`), HOT-SAX returned
   `[]`, a window of 0 or less gave `Cannot z-normalize an empty series.`, and `20.0` gave a
   `TypeError`.
+- **The alphabet cuts are the correctly rounded normal quantiles** — `cuts_for_asize` returned
+  `scipy.stats.norm.ppf(k / a)`, which is off by up to 7 units in the last place: 116 of the
+  190 cuts for sizes 2 to 20 differ from the double nearest the exact quantile, and the cuts of
+  every size except 2, 4, 8 and 16 were not symmetric about 0 (size 3 had
+  `-0.43072729929545756` and `0.43072729929545744`; both are now `0.4307272992954575` in
+  magnitude). The cuts are now literals in `saxpy/alphabet.py`, printed by
+  `scripts/correct_cuts.py` (mpmath, 60 digits); the package no longer calls `norm.ppf`. No
+  word changed in our runs: over ecg0606, 200 CBF and Gun_Point series and 100 random walks
+  (w 30, 60, 100 and 128, PAA 2 to 12), none of 13.5 million PAA values falls between an old
+  and a new cut of any alphabet. scipy is still required, for `scipy.optimize.direct` in
+  `cv_error` and `optimize_parameters`. The alphabet entry below, as first written, said the
+  cuts do not change.
 - **An alphabet above 20 is rejected up front** — `cuts_for_asize`, and with it every SAX and
   discord function, raises `ValueError: alphabet_size must be <= 20, got 21`; a fractional
   size raises `alphabet_size must be a whole number, got 2.5`. Before, a = 21 gave words until a
   value reached the top bins and then `A wrong idx value supplied.`, HOT-SAX could return a
-  discord, and `cuts_for_asize(2.5)` returned three cuts. The cuts for sizes 2 to 20 do not
-  change.
+  discord, and `cuts_for_asize(2.5)` returned three cuts.
 - **NaN values are filled in by linear interpolation** — every function that takes a raw
   series now replaces NaN before any other work: `sax_by_chunking`, `sax_via_window` (every
   `sax_type`; a 2-D series one dimension at a time), `find_discords_brute_force`,
@@ -145,7 +165,7 @@ All notable changes to saxpy are documented here. This project adheres to
   values at `i0` and `i1` gets `x[i0] + (x[i1] - x[i0]) * (k - i0) / (i1 - i0)`, evaluated in
   that order in double precision (the rule shared with jmotif-sax and jmotif-R); leading NaN
   take the first valid value and trailing NaN the last. The caller's array is not changed.
-  `inf` and `-inf` are not NaN and are left as they are. The new
+  `inf` and `-inf` are rejected (see the entry above). The new
   `saxpy.interpolate_nan(series)` applies the rule on its own.
   - Before, a window that held a NaN had a NaN standard deviation: saxpy 2.1.0 gave it the
     top letter (`sin(k / 4)`, NaN at 30, w 10, PAA 4, a 4: `dddd` for windows 21–30), and
