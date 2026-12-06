@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from saxpy.discord import _below_tolerance
+from saxpy.discord import _below_tolerance, _check_win_size, _no_candidate
 from saxpy.distance import euclidean, squared_distances
 from saxpy.impute import _impute
 from saxpy.sax import sax_via_window
@@ -44,10 +44,12 @@ def find_discords_hotsax(
     return fewer than ``num_discords`` discords, or none.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
-    raises ``ValueError``.
+    raises ``ValueError``, and so does a ``win_size`` that is not an integer from 1 to
+    the series length.
     """
     _check_znorm_threshold(znorm_threshold)
     series = _impute(series)
+    _check_win_size(win_size, len(series))
     rng = (
         random_state
         if isinstance(random_state, np.random.Generator)
@@ -89,11 +91,12 @@ def find_discords_hotsax(
             series, win_size, global_registry, sax_data, magic_array, znorms, rng
         )
 
-        # best_so_far_distance starts at 0.0, so a window at NN distance 0.0 never
-        # becomes the best (-1); one below DISCORD_TOLERANCE is not reported either.
-        if -1 == best_discord[0] or _below_tolerance(
-            best_discord[1], len(discords), num_discords, "HOT-SAX"
-        ):
+        # -1: no candidate has a neighbour. A best candidate below DISCORD_TOLERANCE,
+        # 0.0 included, is a repeat. Either way, stop with one log line.
+        if -1 == best_discord[0]:
+            _no_candidate(len(discords), num_discords, "HOT-SAX")
+            break
+        if _below_tolerance(best_discord[1], len(discords), num_discords, "HOT-SAX"):
             break
 
         discords.append(best_discord)
@@ -119,9 +122,12 @@ def find_best_discord_hotsax(
     if rng is None:
         rng = np.random
 
-    """[3.0] define the key vars"""
+    """[3.0] define the key vars. best_so_far_distance starts below every distance, so a
+    candidate at NN distance 0.0 is recorded and the caller can log it (as in brute
+    force); abandoning tests dist < best_so_far_distance, which no distance meets until
+    a candidate is recorded, so the search visits the same windows as from 0.0."""
     best_so_far_position = -1
-    best_so_far_distance = 0.0
+    best_so_far_distance = -1.0
 
     distance_calls = 0
 

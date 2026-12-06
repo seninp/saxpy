@@ -8,6 +8,7 @@ all-NaN series gave words or discords instead of an error.
 """
 
 import math
+import re
 
 import numpy as np
 import pytest
@@ -100,10 +101,28 @@ def test_input_not_modified():
     assert np.isnan(x[1])
 
 
-def test_inf_is_not_nan():
-    """Inf is kept; the run between the finite values next to it is filled as usual."""
-    out = interpolate_nan([np.inf, 1.0, NAN, 3.0, -np.inf])
-    assert out.tolist() == [np.inf, 1.0, 2.0, 3.0, -np.inf]
+INF = math.inf
+
+
+@pytest.mark.parametrize(
+    "series, message",
+    [
+        # the vectors jmotif-sax tests (TestInterpolateNaN)
+        ([INF, NAN, 3.0], "series must be finite, got Inf at index 0"),
+        ([1.0, 2.0, 3.0, -INF], "series must be finite, got -Inf at index 3"),
+        ([NAN, INF, 0.0], "series must be finite, got Inf at index 1"),
+        ([-INF], "series must be finite, got -Inf at index 0"),
+        ([NAN, NAN, INF], "series must be finite, got Inf at index 2"),
+        # the first infinite value is named
+        ([INF, 1.0, NAN, 3.0, -INF], "series must be finite, got Inf at index 0"),
+    ],
+)
+def test_inf_is_rejected(series, message):
+    """Ruling 24: +-Inf is rejected before any NaN is filled in, and a series of NaN and Inf
+    gets the Inf message, not the all-NaN one. Before, Inf was kept, a NaN next to it stayed
+    NaN, and [inf, 1, nan, 3, -inf] gave [inf, 1, 2, 3, -inf]."""
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        interpolate_nan(series)
 
 
 def test_rejects_2d():
@@ -232,6 +251,62 @@ def test_all_nan_series_raises(name):
 def test_all_nan_series_in_data_raises(name):
     with pytest.raises(ValueError, match="no valid"):
         DATA_ENTRY_POINTS[name](ALL_NAN_DATA)
+
+
+def _with_inf(series, value=INF, at=37):
+    s = np.array(series, dtype=float)
+    s[at] = value
+    return s
+
+
+def _at(name, i=37):
+    """The index a message names: a 2-D (time, dims) series gives (row, column)."""
+    return re.escape(f"({i}, 0)" if name == "sax_via_window_independent" else str(i))
+
+
+@pytest.mark.parametrize("value, sign", [(INF, "Inf"), (-INF, "-Inf")])
+@pytest.mark.parametrize("name", sorted(ENTRY_POINTS))
+def test_entry_point_rejects_inf(name, value, sign):
+    """Before, a window holding Inf z-normalized to zeros: brute force and HOT-SAX reported
+    the windows next to it as discords at about sqrt(w)."""
+    with pytest.raises(
+        ValueError, match=f"^series must be finite, got {sign} at index {_at(name)}$"
+    ):
+        ENTRY_POINTS[name](_with_inf(CLEAN, value))
+
+
+@pytest.mark.parametrize("name", sorted(ENTRY_POINTS))
+def test_entry_point_rejects_inf_before_imputing(name):
+    """With NaN in the series too, Inf is still what is reported."""
+    with pytest.raises(ValueError, match=f"^series must be finite, got Inf at index {_at(name)}$"):
+        ENTRY_POINTS[name](_with_inf(HOLED))
+
+
+@pytest.mark.parametrize("name", sorted(DATA_ENTRY_POINTS))
+def test_data_entry_point_rejects_inf(name):
+    data = {"a": TRAIN["a"][:2] + [_with_inf(TRAIN["a"][2], -INF, 5)], "b": TRAIN["b"]}
+    with pytest.raises(ValueError, match="^series must be finite, got -Inf at index 5$"):
+        DATA_ENTRY_POINTS[name](data)
+
+
+def test_two_dimensional_series_names_row_and_column():
+    s = np.column_stack([CLEAN, CLEAN[::-1]])
+    s[40, 1] = -INF
+    s[90, 0] = INF
+    with pytest.raises(ValueError, match=r"^series must be finite, got -Inf at index \(40, 1\)$"):
+        sax_via_window(s, 20, 4, 4, None, sax_type="independent")
+
+
+def test_finite_series_is_untouched():
+    """The largest finite doubles are not Inf."""
+    big = np.array([np.finfo(float).max, -np.finfo(float).max, 0.0])
+    assert interpolate_nan(big).tolist() == big.tolist()
+
+
+def test_nan_only_at_the_first_point_is_imputed():
+    """[nan, 1, 2, 3] is [1, 1, 2, 3]: 'ac', not the zeros word 'bb'."""
+    assert sax_by_chunking([NAN, 1.0, 2.0, 3.0], 2) == sax_by_chunking([1.0, 1.0, 2.0, 3.0], 2)
+    assert sax_by_chunking([NAN, 1.0, 2.0, 3.0], 2) == "ac"
 
 
 def test_cv_error_raises_before_its_early_return():

@@ -61,11 +61,13 @@ def test_bump_is_found_and_the_search_stops_below_tolerance(name):
 
 
 def test_rra_stops_below_tolerance():
-    """RRA: the first discord is real, the next two (1.1e-15 and 6.6e-16 before) are not."""
+    """RRA: the first discord is real, the next two (1.1e-15 and 6.6e-16 before) are not.
+    On BUMP the top discord starts at 192, as an exhaustive search over RRA's intervals
+    gives; before ruling 28 RRA missed its nearest neighbour and reported 205."""
     found = _rra(REPEATED, 3)
     assert [p for p, _ in found] == [4]
     found = _rra(BUMP, 3)
-    assert [p for p, _ in found] == [205, 0]
+    assert [p for p, _ in found] == [192, 0]
     assert all(d >= DISCORD_TOLERANCE for _, d in found)
 
 
@@ -87,6 +89,23 @@ def test_no_log_line_when_all_discords_found(name, caplog):
     assert not [r for r in caplog.records if "DISCORD_TOLERANCE" in r.getMessage()]
 
 
+@pytest.mark.parametrize("name", ["brute_force", "hotsax"])
+def test_one_log_line_when_no_window_has_a_neighbour(name, caplog):
+    """w 40 on 60 points: every window's zone covers every other start. Before, [] and no
+    log line."""
+    search = {
+        "brute_force": lambda: find_discords_brute_force(np.arange(60.0), 40, 2),
+        "hotsax": lambda: find_discords_hotsax(np.arange(60.0), 40, 2, 3, 3),
+    }[name]
+    with caplog.at_level(logging.INFO, logger="saxpy"):
+        assert search() == []
+    label = {"brute_force": "brute force", "hotsax": "HOT-SAX"}[name]
+    assert [r.getMessage() for r in caplog.records] == [
+        f"{label}: stopped after 0 of 2 discords: no remaining candidate has a neighbour "
+        "outside its exclusion zone"
+    ]
+
+
 def test_distance_just_above_tolerance_is_reported():
     """The test is strict: a candidate at or above 1e-9 is still a discord. A repeat
     shifted by 2e-9 * N(0, 1) has NN distances of order 1e-8."""
@@ -95,3 +114,36 @@ def test_distance_just_above_tolerance_is_reported():
     found = _bf(s, 1)
     assert len(found) == 1 and found[0][1] >= DISCORD_TOLERANCE
     assert _hs(s, 1) == found
+
+
+# Every window repeats exactly, so every NN distance is 0.0 (not only below 1e-9).
+EXACT_REPEATS = {"tiled": np.tile(np.arange(10.0), 40), "constant": np.zeros(200)}
+ALL = {
+    "brute_force": lambda s: find_discords_brute_force(s, 20, 3),
+    "hotsax": lambda s: find_discords_hotsax(s, 20, 3, 4, 4, random_state=0),
+    "rra": lambda s: find_discords_rra(s, 20, 4, 4, nr_strategy="none", num_discords=3),
+}
+
+
+@pytest.mark.parametrize("series", sorted(EXACT_REPEATS))
+@pytest.mark.parametrize("name", sorted(ALL))
+def test_empty_result_at_distance_zero_logs_one_line(name, series, caplog):
+    """Ruling 29: every search logs one line when it stops below the tolerance, also when the
+    result is empty because every NN distance is exactly 0.0. HOT-SAX logged nothing there
+    before: its best-so-far started at 0.0, so no window was ever recorded."""
+    with caplog.at_level(logging.INFO, logger="saxpy"):
+        found = ALL[name](EXACT_REPEATS[series])
+    records = [r for r in caplog.records if "DISCORD_TOLERANCE" in r.getMessage()]
+    # RRA's variable-length spans of the tiled ramp include one that is not repeated
+    expected = 1 if (name, series) == ("rra", "tiled") else 0
+    assert len(found) == expected
+    assert len(records) == 1
+    assert f"stopped after {expected} of 3 discords" in records[0].getMessage()
+
+
+def test_tolerance_is_strict():
+    """A distance equal to DISCORD_TOLERANCE is a discord; one just below is not."""
+    from saxpy.discord import _below_tolerance
+
+    assert not _below_tolerance(DISCORD_TOLERANCE, 0, 1, "test")
+    assert _below_tolerance(np.nextafter(DISCORD_TOLERANCE, 0.0), 0, 1, "test")

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from saxpy.discord import _below_tolerance
+from saxpy.discord import _below_tolerance, _check_win_size
 from saxpy.distance import euclidean
 from saxpy.impute import _impute
 from saxpy.paa import paa as _paa
@@ -198,11 +198,13 @@ def _find_best_rra_discord(
         if c.start in global_visited:
             continue
 
-        # Exclusion zone scales with this interval's length (variable-length).
-        visited = set()
+        # Exclusion zone scales with this interval's length (variable-length): an
+        # interval whose start lies in [mark_start, mark_end) is not a neighbour of c.
+        # Any other interval is, whatever its rule or length; ``compared`` only saves
+        # computing the same (start, end) distance twice.
         mark_start = max(0, c.start - (c.end - c.start))
         mark_end = min(len(series), c.end)
-        visited.update(range(mark_start, mark_end))
+        compared = set()
 
         nn_distance = np.inf
         do_random_search = True
@@ -221,9 +223,9 @@ def _find_best_rra_discord(
             else:
                 start = indexes[occ_start]
                 end = indexes[occ_end] + win_size
-            if start in visited:
+            if mark_start <= start < mark_end or (start, end) in compared:
                 continue
-            visited.add(start)
+            compared.add((start, end))
             dist = _normalized_distance(
                 c.start, c.end, start, end, series, znorm_threshold, ref_znorm=c_znorm, cache=cache
             )
@@ -236,7 +238,12 @@ def _find_best_rra_discord(
         if do_random_search:
             # Visit the remaining intervals in random order (a speed heuristic;
             # the farthest-NN result is order-independent except on exact ties).
-            candidates = [j for j in range(n_intervals) if intervals[j].start not in visited]
+            candidates = [
+                j
+                for j in range(n_intervals)
+                if not mark_start <= intervals[j].start < mark_end
+                and (intervals[j].start, intervals[j].end) not in compared
+            ]
             rng.shuffle(candidates)
             for j in candidates:
                 ri = intervals[j]
@@ -344,12 +351,9 @@ def find_discords_rra(
     """
     _check_znorm_threshold(znorm_threshold)
     series = np.asarray(_impute(series), dtype=float)
-    if win_size < 1:
-        raise ValueError("win_size must be a positive integer.")
+    _check_win_size(win_size, len(series))
     if span_cache_mb is not None and span_cache_mb < 0:
         raise ValueError("span_cache_mb must be >= 0 or None.")
-    if len(series) < win_size:
-        raise ValueError("win_size cannot exceed the series length.")
 
     # SAX words per window. Pass nr_strategy through explicitly -- sax_via_window
     # defaults to 'exact', which would collapse equal-word runs and break the
