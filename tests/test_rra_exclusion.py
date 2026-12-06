@@ -98,6 +98,7 @@ def test_walk_one_top_discord():
     sharing a start with a same-rule occurrence was skipped."""
     (d,) = find_discords_rra(_walk(1), 20, 3, 3, "none", 0.01, 1)
     assert (d.start, d.end) == (172, 193)
+    # abs 1e-6: the literal has 6 digits (0.22289237954882712); the old value is 1.2e-3 away.
     assert d.nn_distance == pytest.approx(0.222892, abs=1e-6)
 
 

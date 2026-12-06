@@ -465,7 +465,7 @@ assignment) follow the same rules in saxpy, jmotif-R, and Java:
 
   * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention; saxpy and Java compute it with the corrected two-pass formula `(sum(d²) - sum(d)² / n) / n`;
   * univariate z-normalization and PAA use left-to-right **sequential summation**, as jmotif-R (`_paa2`, `_znorm`) and Java (`TSProcessor.paa`, `TSProcessor.znorm`) do, rather than NumPy pairwise reductions, so a PAA segment mean near zero gets the same symbol in every implementation;
-    * discord distances are summed the same way: brute force, HOT-SAX and RRA add the squared differences left to right and take the square root last, as jmotif-sax (`EuclideanDistance`, `HOTSAXImplementation`) and GrammarViz RRA do, so brute-force and HOT-SAX distances have the bits of jmotif-sax master (e66ecee); saxpy sums a multi-dimensional window time point by time point, dimensions in order (jmotif-sax has no multi-dimensional discord search);
+    * discord distances are summed the same way: brute force, HOT-SAX and RRA add the squared differences left to right and take the square root last, as jmotif-sax (`EuclideanDistance`, `HOTSAXImplementation`) and GrammarViz RRA do, so brute-force and HOT-SAX distances have the bits of jmotif-sax at commit e66ecee; saxpy sums a multi-dimensional window time point by time point, dimensions in order (jmotif-sax has no multi-dimensional discord search);
   * NaN values are filled in by linear interpolation before any other work, with the same arithmetic (`x[i0] + (x[i1] - x[i0]) * (k - i0) / (i1 - i0)`, in that order), so the imputed values are bit-equal, and `inf` or `-inf` in a series is rejected first with the same message; jmotif-sax and jmotif-R add these rules in their next releases, and their released versions treat NaN and infinities otherwise;
   * PAA uses **fractional** segment boundaries (a sample straddling a segment edge is split by overlap);
   * a value exactly on a breakpoint maps to the symbol **above** the cut;
@@ -477,9 +477,11 @@ the letter above 0). jmotif-R 1.3.3 keeps the window's raw values, so its words 
 windows.
 
 Higher layers can differ in detail. RePair may assign different rule ids or counts when
-digram frequencies tie (§5.0). jmotif-R substitutes RePair occurrences right to left, which can
-shift a variable-length RRA span by one index relative to saxpy and Java while overlapping the
-same HOT-SAX region, so the conformance tests check overlap rather than exact span boundaries.
+digram frequencies tie (§5.0). jmotif-R 1.3.3 substitutes RePair occurrences right to left,
+which can shift a variable-length RRA span by one index relative to saxpy and Java while
+overlapping the same HOT-SAX region, so the conformance tests check overlap rather than exact
+span boundaries. jmotif-R master substitutes left to right since jmotif-R#54, for its next
+release.
 jmotif-R 1.3.3 and GrammarViz 3.0.x RRA skip every interval that starts where an already
 compared interval starts, as saxpy 2.1.0 did, so their RRA discords can differ from saxpy's
 (§6.0); both adopt the exclusion-zone rule and the same-length candidate rule in their next
@@ -583,7 +585,7 @@ none of these rows hits the cap). With `span_cache_mb=0` RRA keeps no cache: its
 
 **2.1.0** (December 2026, [PyPI](https://pypi.org/project/saxpy/)): faster discord search.
 
-  * HOT-SAX is 1.4–3.8× faster: the random-phase scan computes distances in blocks, with identical results.
+  * HOT-SAX is 1.4–3.8× faster: the random-phase scan computes distances in blocks, with identical results on 1-D input. On multi-dimensional input the blocks kept the smallest per-dimension distance instead of the distance over the whole window, so 2.1.0's discords differ from 2.0.1's: on a 150 × 2 random walk (`default_rng(4242)`, w = 20, `sax_type="independent"`) 2.0.1 gives (106, 7.535), (8, 6.827) and 2.1.0 gives (106, 4.117), (25, 3.624). Master computes the whole-window distance again; see the CHANGELOG.
   * RRA is 6.6–8.8× faster: it caches z-normalized spans for the whole search, with identical results. The new `span_cache_mb` argument (default 256 MiB) caps the cache's memory; see §6.0.
   * HOT-SAX returns plain `float` distances.
 

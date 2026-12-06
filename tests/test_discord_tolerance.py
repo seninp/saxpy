@@ -48,7 +48,8 @@ def test_constant():
 
 @pytest.mark.parametrize("name", sorted(SEARCHES))
 def test_repeated_sine_has_no_discord(name):
-    """Before: three discords at 5.7e-14, 3.5e-14 and 2.8e-14 (windows 310, 238, 164)."""
+    """Before: three discords at 5.7e-14, 3.5e-14 and 2.8e-14 (windows 311, 238, 164 in 2.1.0;
+    310, 238, 164 on master before the tolerance)."""
     assert SEARCHES[name](REPEATED, 3) == []
 
 

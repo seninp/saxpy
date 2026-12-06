@@ -10,6 +10,7 @@ from saxpy import distance
 
 def test_euclidean():
     """Test euclidean distance."""
+    # rel 1e-7: the second literal has 7 digits.
     assert pytest.approx(np.sqrt(2), 0.0000001) == distance.euclidean(
         np.array([1.0, 1.0]), np.array([2.0, 2.0])
     )
@@ -21,6 +22,7 @@ def test_euclidean():
 
 def test_early_abandoned():
     """Test euclidean distance."""
+    # rel 1e-7: the second literal has 7 digits.
     assert pytest.approx(np.sqrt(2), 0.0000001) == distance.early_abandoned_euclidean(
         np.array([1.0, 1.0]), np.array([2.0, 2.0]), np.inf
     )
