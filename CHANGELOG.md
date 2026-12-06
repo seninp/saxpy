@@ -460,8 +460,9 @@ All notable changes to saxpy are documented here. This project adheres to
   jmotif-R substitutes RePair occurrences right to left; that is jmotif-R 1.3.3, and jmotif-R
   master substitutes left to right since jmotif-R#54. The performance tables are measured
   again: their RRA distance calls were those of the code before the RRA exclusion change
-  above (ecg0606: 36,141, now 37,379). "jmotif-sax master (e66ecee)" now reads "jmotif-sax at
-  commit e66ecee" here, in the README and in the tests, since jmotif-sax master has moved on.
+  above (ecg0606: 36,141, now 37,379), and the SAX-VSM times dated from 2.0.0 (8.6 s and
+  86.0 s; now 2.9 s and 32.1 s). "jmotif-sax master (e66ecee)" now reads "jmotif-sax at commit
+  e66ecee" here, in the README and in the tests, since jmotif-sax master has moved on.
 - **Corrections to the entries above** — as first written: the seed entry said brute force and
   RRA rejected a Generator since 2.0.0, which held only on Python 3.11 and later; the strategy
   entry dated the silent "no reduction" to 2.0.0, but it dates from the first release
