@@ -57,20 +57,30 @@ All notable changes to saxpy are documented here. This project adheres to
   is not a number (`NA`) raises `ValueError` naming the file and line too, where it raised
   `could not convert string to float` alone. jMotif Java truncates a numeric label to an
   integer (`1.5` reads as `1`), so its classes can differ from saxpy's.
-- **Every discord search takes `None`, an int or a `numpy.random.Generator`** — 2.0.0 to
-  2.1.0 brute force and RRA passed `random_state` to `random.Random`. On Python 3.11 and later
-  that raised `TypeError` for a Generator, a NumPy integer such as `np.int64(3)`, a
+- **Every discord search takes `None`, an int >= 0 or a `numpy.random.Generator`** — 2.0.0
+  to 2.1.0 brute force and RRA passed `random_state` to `random.Random`. On Python 3.11 and
+  later that raised `TypeError` for a Generator, a NumPy integer such as `np.int64(3)`, a
   `SeedSequence`, a bit generator such as `PCG64` and a `RandomState`; on Python 3.10 it took
   any hashable object and seeded from its hash, with a `DeprecationWarning`. HOT-SAX took a
   Generator and a NumPy integer on every Python. NumPy integers and Generators now work in all
   three on every Python. A Generator seeds brute force's and RRA's own `random.Random` from one
   draw; brute force and RRA still take a `random.Random` too, HOT-SAX does not. Results do not
-  depend on the seed. Any other type raises `TypeError` naming the accepted ones, in all three
-  searches: brute force and RRA no longer take a float, a str or bytes, which they passed to
-  `random.Random`, nor on Python 3.10 any other hashable object, and HOT-SAX no longer takes
-  a sequence of ints (`[1, 2]`), a `SeedSequence`, a bit generator such as `PCG64` or a
-  `RandomState`, which it passed to `numpy.random.default_rng` (its docstring named an int or
-  a Generator).
+  depend on the seed, and every seed that is still accepted gives the discords it gave. All
+  three searches now check `random_state` before any other work:
+  - A negative int raises `ValueError: random_state must be an int >= 0, got -1` (ruling 58).
+    In 2.1.0 HOT-SAX raised NumPy's `ValueError: expected non-negative integer` for -1 and
+    `np.int64(-1)`, while brute force and RRA ran with -1 (`random.Random` takes the absolute
+    value), and with `np.int64(-1)` on Python 3.10 only; on 3.11 and later that raised the
+    `TypeError` above.
+  - `True` and `False` raise `TypeError`. In 2.1.0 all three searches took them as seeds 1 and
+    0, on every Python.
+  - Any other type raises `TypeError` naming the accepted ones: brute force and RRA no longer
+    take a float, a str or bytes, which they passed to `random.Random`, nor on Python 3.10 any
+    other hashable object, and HOT-SAX no longer takes a sequence of ints (`[1, 2]`), a
+    `SeedSequence`, a bit generator such as `PCG64` or a `RandomState`, which it passed to
+    `numpy.random.default_rng` (its docstring named an int or a Generator).
+  - Brute force and RRA used to check the seed after imputing the series, RRA after building
+    its grammar; a bad seed with a bad series now gets the seed's error.
 - **`saxpy.znorm` and `saxpy.paa` are always the functions** — in every release
   `from saxpy import znorm` gave the module; from 2.0.1 to 2.1.0 `saxpy.znorm` gave the
   function only on its first access (the lazy export then loaded the submodule, which

@@ -21,7 +21,13 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from saxpy.discord import _below_tolerance, _check_win_size, _no_candidate, _python_rng
+from saxpy.discord import (
+    _below_tolerance,
+    _check_seed,
+    _check_win_size,
+    _no_candidate,
+    _python_rng,
+)
 from saxpy.distance import euclidean
 from saxpy.impute import _impute
 from saxpy.paa import paa as _paa
@@ -321,10 +327,12 @@ def find_discords_rra(
         num_discords: how many discords to report.
         random_state: seed for the phase-2 shuffle that orders the
             nearest-neighbour search. Defaults to ``0`` so RRA is deterministic
-            out of the box (historical behavior). Pass any int, a
+            out of the box (historical behavior). Pass an int >= 0, a
             ``numpy.random.Generator`` or a ``random.Random`` to choose a different
             trajectory, or ``None`` for an unseeded one. Only the distance-call count and
-            search order depend on it; the reported discords do not.
+            search order depend on it; the reported discords do not. A negative int
+            raises ``ValueError``, and any other type, ``True`` and ``False`` included,
+            ``TypeError``, before any other work.
         span_cache_mb: memory budget, in MiB, for caching z-normalized spans
             during the search (default 256). RRA compares the same grammar
             spans many times; caching them makes the search 6-9x faster on the
@@ -352,6 +360,7 @@ def find_discords_rra(
     :func:`saxpy.repair.str_to_repair_grammar`.
     """
     _check_znorm_threshold(znorm_threshold)
+    _check_seed(random_state, python_rng=True)
     series = np.asarray(_impute(series), dtype=float)
     _check_win_size(win_size, len(series))
     if span_cache_mb is not None and span_cache_mb < 0:
