@@ -23,6 +23,7 @@ import numpy as np
 
 from saxpy.discord import (
     _below_tolerance,
+    _check_num_discords,
     _check_seed,
     _check_win_size,
     _no_candidate,
@@ -324,7 +325,9 @@ def find_discords_rra(
         znorm_threshold: the z-normalization threshold: a window whose standard
             deviation is below it becomes zeros. Must be finite and > 0; 0, a
             negative value, NaN or ``inf`` raises ``ValueError``.
-        num_discords: how many discords to report.
+        num_discords: how many discords to report: an int >= 1 (NumPy integers
+            included). 0 or a negative int raises ``ValueError``, and any other type,
+            ``True`` and ``False`` included, ``TypeError``.
         random_state: seed for the phase-2 shuffle that orders the
             nearest-neighbour search. Defaults to ``0`` so RRA is deterministic
             out of the box (historical behavior). Pass an int >= 0, a
@@ -358,9 +361,14 @@ def find_discords_rra(
     The grammar's rule numbering and the random search order are not portable
     across implementations, but the reported discord regions are: see
     :func:`saxpy.repair.str_to_repair_grammar`.
+
+    The arguments are checked in this order: ``znorm_threshold``, ``random_state``,
+    ``num_discords``, then, after imputing the series, ``win_size`` and
+    ``span_cache_mb``; the SAX arguments are checked when the words are built.
     """
     _check_znorm_threshold(znorm_threshold)
     _check_seed(random_state, python_rng=True)
+    _check_num_discords(num_discords)
     series = np.asarray(_impute(series), dtype=float)
     _check_win_size(win_size, len(series))
     if span_cache_mb is not None and span_cache_mb < 0:

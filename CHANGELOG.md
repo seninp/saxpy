@@ -81,6 +81,10 @@ All notable changes to saxpy are documented here. This project adheres to
     `numpy.random.default_rng` (its docstring named an int or a Generator).
   - Brute force and RRA used to check the seed after imputing the series, RRA after building
     its grammar; a bad seed with a bad series now gets the seed's error.
+- **A `num_discords` below 1 or not an int raises,** in all three searches before the series is
+  imputed: `ValueError: num_discords must be an int >= 1, got 0` for 0 or a negative int,
+  `TypeError` for `True`, `False` and a float. 2.1.0 returned `[]` below 1 and took `True` as 1
+  and `2.0` as 2 (#46).
 - **`saxpy.znorm` and `saxpy.paa` are always the functions** — in every release
   `from saxpy import znorm` gave the module; from 2.0.1 to 2.1.0 `saxpy.znorm` gave the
   function only on its first access (the lazy export then loaded the submodule, which
