@@ -478,11 +478,13 @@ zeros, so it gets the middle letter (for an even alphabet, the letter above 0). 
 are the same 190 doubles, bit for bit: jmotif-sax 2.1.0 and jmotif-R 1.4.0 hard-code the
 literals saxpy has.
 
-The released jmotif-sax 2.0.3 and jmotif-R 1.3.3 depart from these rules, NaN and infinities
-aside, in three places. They round the cuts for alphabets 3 and 4 to 7 digits (`±0.4307273`,
-`±0.6744898`) and the others to 15, so a PAA value between one of their cuts and saxpy's gets
-another letter. jmotif-R 1.3.3 keeps a flat window's raw values, so its words differ on flat
-windows. jmotif-sax 2.0.3 gives a window with a NaN standard deviation the first letter.
+The released jmotif-sax 2.0.3 and jmotif-R 1.3.3 do not follow all of these rules. Besides NaN
+and infinities, the differences include:
+
+  * neither has the 1e-9 tolerance: on 600 points of `sin(2πt/50)` with w = 50, their brute force and HOT-SAX report three discords at about 3e-14, where saxpy reports none;
+  * jmotif-sax 2.0.3 computes the standard deviation in one pass, so a window far from 0 can get other letters: `1e8 + [0, 0.01, 0.02, 0.03]` gives `bbcc` there and `abcd` in saxpy (PAA 4, alphabet 4);
+  * both have 7-digit cuts for alphabets 3 and 4 (`±0.4307273`, `±0.6744898`), so a PAA value between one of their cuts and saxpy's gets another letter;
+  * jmotif-R 1.3.3 keeps a flat window's raw values, and jmotif-sax 2.0.3 gives a window with a NaN standard deviation the first letter.
 
 Higher layers can differ in detail. RePair may assign different rule ids or counts when
 digram frequencies tie (§5.0). jmotif-R 1.3.3 substitutes RePair occurrences right to left,
