@@ -1,6 +1,7 @@
 """Discord discovery routines."""
 
 import logging
+import numbers
 import random
 
 import numpy as np
@@ -39,6 +40,15 @@ def _below_tolerance(nn_distance, found, requested, search):
     return False
 
 
+def _check_win_size(win_size, n):
+    """Raise ``ValueError`` unless ``win_size`` is an integer from 1 to ``n``, the series
+    length (the messages RRA gives)."""
+    if not isinstance(win_size, numbers.Integral) or win_size < 1:
+        raise ValueError("win_size must be a positive integer.")
+    if win_size > n:
+        raise ValueError("win_size cannot exceed the series length.")
+
+
 def find_discords_brute_force(
     series, win_size, num_discords=2, znorm_threshold=0.01, random_state=None
 ):
@@ -63,10 +73,12 @@ def find_discords_brute_force(
     regardless of its value.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
-    raises ``ValueError``.
+    raises ``ValueError``, and so does a ``win_size`` that is not an integer from 1 to
+    the series length.
     """
     _check_znorm_threshold(znorm_threshold)
     series = _impute(series)
+    _check_win_size(win_size, len(series))
     rng = random_state if isinstance(random_state, random.Random) else random.Random(random_state)
 
     discords = list()

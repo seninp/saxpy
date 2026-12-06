@@ -206,7 +206,9 @@ def sax_via_window(
                 "multi-dimensional SAX vectors available to cluster; reduce "
                 "alphabet_size, widen the window, or provide more data."
             )
-        kmeans = KMeans(n_clusters=alphabet_size, random_state=0).fit(multidim_sax_list)
+        # n_init=1 is scikit-learn's default since 1.4 ("auto" with k-means++); set
+        # explicitly so older releases, whose default was 10, give the same words.
+        kmeans = KMeans(n_clusters=alphabet_size, n_init=1, random_state=0).fit(multidim_sax_list)
 
         # Cluster indices in sorted order.
         order = np.lexsort(np.rot90(kmeans.cluster_centers_))

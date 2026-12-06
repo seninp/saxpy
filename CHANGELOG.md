@@ -6,6 +6,61 @@ All notable changes to saxpy are documented here. This project adheres to
 ## [Unreleased]
 
 ### Changed
+- **`inf` and `-inf` in a series are rejected** — every function that imputes NaN (listed in
+  the NaN entry below) and `interpolate_nan` itself now raise
+  `ValueError: series must be finite, got Inf at index N` (or `-Inf`) for the first infinite
+  value, before any NaN is filled in. N counts from 0; a 2-D series gives `(row, column)`.
+  jmotif-sax and jmotif-R use the same message. Before, an infinite value was kept: a window
+  holding it z-normalized to zeros, and a NaN next to it stayed NaN. On a random walk
+  (`default_rng(7)`, 200 points) with `inf` at 120, `sax_by_chunking(x, 8, 4)` gave
+  `cccccccc` (`dccccbaa` without it), and brute force and HOT-SAX (w = 20) reported
+  (47, 4.472) and (73, 4.472), the distance of the zero window, instead of (48, 4.639) and
+  (73, 4.565). The NaN entry below, as first written, said infinities are left as they are.
+- **RRA compares a candidate with every interval outside its exclusion zone** — since 2.0.0,
+  after comparing an occurrence of the candidate's own rule, RRA skipped every interval that
+  starts where that occurrence starts, including intervals of other rules and other lengths.
+  It could miss a candidate's nearest neighbour, overstate its `nn_distance` and report the
+  wrong discord. RRA now skips only intervals whose start lies in the candidate's exclusion
+  zone `[start - length, end)`. Against an exhaustive search over the same candidate
+  intervals, the top discord differed in 2 of 100 random walks (`default_rng(1..100)`,
+  n = 200, w = 20, PAA 3, alphabet 3, `"none"`) and in 5 of R's `set.seed(1..100)` walks,
+  with `nn_distance` overstated by up to 9.5%; the three discords differed in 4 of 120 walks
+  (n = 300, w = 30, PAA 4, alphabet 4, all three strategies). Now all of them match. The
+  README's ecg0606 example changes its second discord from [311, 418) at 0.0437 to
+  [315, 418) at 0.0413; the ecg0606 results the tests pin at w = 100, 120 and 150 do not
+  change. On 23 test series (w = 24, PAA 4, alphabet 4, three discords) 6 results change, each
+  to the exhaustive answer. RRA does a little more work: 0.51 s instead of 0.55 s on ecg0606,
+  1.62 s instead of 1.37 s on a 6,897-point series. jmotif-R and GrammarViz make the same
+  change in their next releases.
+- **SAX-VSM cosine sums run in sorted word order** — since 2.0.0, `cosine_measure` summed over
+  a set of words, whose order follows the per-process string-hash seed, so distances changed
+  in the last bits from one Python process to the next. Two classes tied in exact arithmetic
+  could come out equal, A ahead or B ahead, so `classify_series` returned `None`, `'A'` or
+  `'B'` for the same input (2.0.0 and 2.1.0 swap the A and B distance bits at
+  `PYTHONHASHSEED=3`). The sums now run over the sorted words, so `cosine_distance`,
+  `cosine_similarity`, `classify_series`, `classification_accuracy`, `cv_error` and
+  `optimize_parameters` give the same bits in every process. On 20 two-class data sets the
+  labels, accuracies and CV errors are those of master; the distance bits differ from a given
+  master run in 17 of the 20, as two master runs differ from each other.
+- **Dependency lower bounds** — `numpy>=1.22`, `scipy>=1.9` and `scikit-learn>=1.4.2`. With
+  scipy 1.8 saxpy installed and then `from saxpy import cv_error` failed (`scipy.optimize.direct`
+  is new in scipy 1.9). scikit-learn 1.4.0 and earlier cluster SAX-REPEAT vectors differently:
+  the `sax_via_window` doctest gives `{'ab': [0, 1]}` there and `{'ac': [0, 1]}` from 1.4.1.post1
+  on. The test suite passes with numpy 1.22.0, scipy 1.9.0 and scikit-learn 1.4.2 on Python
+  3.10. `KMeans` now gets `n_init=1` explicitly, the value its default `"auto"` takes since
+  scikit-learn 1.4; words do not change.
+- **Brute force and HOT-SAX check `win_size`** — a window longer than the series raises
+  `ValueError: win_size cannot exceed the series length.`, and one that is not an integer of
+  at least 1 raises `ValueError: win_size must be a positive integer.`, as in RRA. Before,
+  brute force failed inside NumPy (`can only specify one unknown dimension`), HOT-SAX returned
+  `[]`, a window of 0 or less gave `Cannot z-normalize an empty series.`, and `20.0` gave a
+  `TypeError`.
+- **An alphabet above 20 is rejected up front** — `cuts_for_asize`, and with it every SAX and
+  discord function, raises `ValueError: alphabet_size must be <= 20, got 21`; a fractional
+  size raises `alphabet_size must be a whole number, got 2.5`. Before, a = 21 gave words until a
+  value reached the top bins and then `A wrong idx value supplied.`, HOT-SAX could return a
+  discord, and `cuts_for_asize(2.5)` returned three cuts. The cuts for sizes 2 to 20 do not
+  change.
 - **NaN values are filled in by linear interpolation** — every function that takes a raw
   series now replaces NaN before any other work: `sax_by_chunking`, `sax_via_window` (every
   `sax_type`; a 2-D series one dimension at a time), `find_discords_brute_force`,
@@ -190,6 +245,16 @@ All notable changes to saxpy are documented here. This project adheres to
     RRA distance calls, stale since the RePair change above, are measured again.
 
 ### Fixed
+- **`cuts_for_asize` returns a new array** — since 2.0.0 it returned its cached array, so a
+  caller's change reached every later conversion in the process: after
+  `cuts_for_asize(4)[1] = 99.0`, alphabet 4 used the cuts `[-inf, 99, 0, 0.674]`.
+- **HOT-SAX logs when every nearest-neighbour distance is 0** — on a constant or exactly
+  repeating series HOT-SAX returned `[]` with no log line, where brute force and RRA log one
+  (`DISCORD_TOLERANCE` entry above). Its best-so-far distance started at 0.0, so a window at
+  distance 0.0 was never recorded. It now starts at -1.0, as brute force does, and the search
+  visits the same windows. `find_best_discord_hotsax` returns `(position, 0.0)` in that case
+  instead of `(-1, 0.0)`, and `(-1, -1.0)` instead of `(-1, 0.0)` when no window has a
+  neighbour.
 - **RRA compares zero-coverage runs at their own spans** — since 2.0.0, RRA stored each
   uncovered run (rule `-1`) as series positions but read it back through the SAX token index.
   With `nr_strategy="exact"` or `"mindist"` the lookup raised `IndexError` (25 and 31 of 60
@@ -225,6 +290,15 @@ All notable changes to saxpy are documented here. This project adheres to
   1-D results are unchanged.
 
 ### Documentation
+- **README** — the RRA section said early abandoning makes `nn_distance` depend on the search
+  order; a candidate is abandoned only once a neighbour is closer than the best discord so far,
+  so the reported distances are exact and do not depend on `random_state`. The NaN paragraph
+  said every SAX function imputes; it now names the functions that do and says `znorm`, `paa`
+  and `ts_to_string` do not. Links to LICENSE, CHANGELOG.md and the benchmark script are
+  absolute, so they work in the PyPI description.
+- **sdist `.gitignore`** — a comment in `pyproject.toml` said `exclude = [".gitignore"]` keeps
+  the file out of the sdist; Hatchling adds the root `.gitignore` to every sdist regardless.
+  The setting is gone and the comment says so.
 - **RePair tie order in the docs** — the `saxpy/repair.py` module docstring, README §5.0, the
   `tests/test_repair.py` docstring and the RePair entry above as first written said Java GI and
   jmotif-R break frequency ties in hash order. On 2026-12-04, minutes before saxpy's change,
@@ -248,6 +322,12 @@ All notable changes to saxpy are documented here. This project adheres to
   identical vectors.
 
 ### Tests
+- **Mutants on result-deciding lines** — of the 22 mutants an audit ran, 9 survived the suite.
+  New tests kill all nine: the strict 1e-9 boundary, `cv_error`'s all-tie miss,
+  `optimize_parameters`' smallest-window pick, the k-fold seed, a NaN only at the first point,
+  RRA's exclusion zone (both ends) and RRA's tie rule, and HOT-SAX abandoning only on a
+  strictly smaller distance. Two more mutants change nothing a test can see and still pass
+  (RRA's candidate order; `train_tfidf` imputing before `manyseries_to_wordbag` imputes again).
 - **Every z-normalization path is checked against jmotif-sax's arithmetic** —
   `test_every_znorm_path_uses_the_java_arithmetic` compares `znorm`, RRA's span normalization
   and one column of a 2-D window, byte for byte, with a Java-style loop on four windows found

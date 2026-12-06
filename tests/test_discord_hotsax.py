@@ -205,3 +205,24 @@ def test_same_word_distances_are_summed_left_to_right_as_in_jmotif_sax(random_st
     ]
     assert find_discords_brute_force(s, 30, 3) == expected
     assert find_discords_hotsax(s, 30, 3, 5, 5, random_state=random_state) == expected
+
+
+def _small_integer_cases():
+    """Series of small integers: many windows lie at exactly the same distance."""
+    rng = np.random.default_rng(2)
+    rng.integers(0, 3, size=120)
+    tiled = np.tile(rng.integers(0, 4, size=6).astype(float), 20)
+    tiled[rng.integers(0, 120)] += 1.0
+    integers = np.random.default_rng(4).integers(0, 3, size=120).astype(float)
+    return [(tiled, 12, 3), (integers, 8, 4)]
+
+
+@pytest.mark.parametrize("case", range(2))
+def test_equal_distance_does_not_abandon(case):
+    """A candidate is abandoned only on a distance strictly below the best so far. On equal
+    distances, abandoning too would leave a candidate with a smaller true NN distance tied
+    with the best and let it win on its lower index ((0, 0.649) and (12, 0.649) on the
+    tiled series, where brute force gives (7, 0.649) alone)."""
+    series, win, paa = _small_integer_cases()[case]
+    expected = find_discords_brute_force(series, win, 3)
+    assert find_discords_hotsax(series, win, 3, paa, 3, random_state=0) == expected
