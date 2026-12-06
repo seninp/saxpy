@@ -76,6 +76,10 @@ All notable changes to saxpy are documented here. This project adheres to
   three searches (#41).
 - **A bad `random_state`,** before any other work in all three searches: `ValueError` for a
   negative int, `TypeError` for `True`, `False` and types other than those below (#42, #44).
+- **A `num_discords` below 1 or not an int raises,** in all three searches before the series is
+  imputed: `ValueError: num_discords must be an int >= 1, got 0` for 0 or a negative int,
+  `TypeError` for `True`, `False` and a float. 2.1.0 returned `[]` below 1 and took `True` as 1
+  and `2.0` as 2 (#46).
 - **In `load_ucr_data`,** an infinite or NaN label in any spelling, and a series value that is
   not a number, naming the file and line (#42).
 - **Wrong-shape input,** with a message: `znorm` on a 3-D array, and `paa(..., "repeat")` or

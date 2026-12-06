@@ -72,6 +72,16 @@ def _check_seed(random_state, python_rng=False):
     raise TypeError(f"random_state must be {accepted}, got {type(random_state).__name__}")
 
 
+def _check_num_discords(num_discords):
+    """Raise ``TypeError`` unless ``num_discords`` is an int (NumPy integers included,
+    ``True`` and ``False`` not), and ``ValueError`` if it is below 1. The one rule for
+    every discord search's ``num_discords`` (ruling 68), styled after :func:`_check_seed`."""
+    if not isinstance(num_discords, numbers.Integral) or isinstance(num_discords, bool):
+        raise TypeError(f"num_discords must be an int, got {type(num_discords).__name__}")
+    if num_discords < 1:
+        raise ValueError(f"num_discords must be an int >= 1, got {int(num_discords)}")
+
+
 def _python_rng(random_state):
     """A ``random.Random`` for ``random_state``: ``None`` or an int seeds a new one, a
     ``random.Random`` is used as is, and a ``numpy.random.Generator`` seeds a new one from
@@ -117,14 +127,20 @@ def find_discords_brute_force(
     single vectorized pass (no random visit order, no early abandoning), so there
     is no trajectory for a seed to influence. The returned discords are identical
     regardless of its value. A negative int raises ``ValueError``, and any other type,
-    ``True`` and ``False`` included, ``TypeError``, before any other work.
+    ``True`` and ``False`` included, ``TypeError``, before the series is imputed.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
     raises ``ValueError``, and so does a ``win_size`` that is not an integer from 1 to
     the series length.
+
+    ``num_discords`` must be an int >= 1 (NumPy integers included): 0 or a negative int
+    raises ``ValueError``, and any other type, ``True`` and ``False`` included,
+    ``TypeError``. The arguments are checked in this order: ``znorm_threshold``,
+    ``random_state``, ``num_discords``, then, after imputing the series, ``win_size``.
     """
     _check_znorm_threshold(znorm_threshold)
     _check_seed(random_state, python_rng=True)
+    _check_num_discords(num_discords)
     series = _impute(series)
     _check_win_size(win_size, len(series))
     rng = _python_rng(random_state)
