@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from saxpy.discord import _below_tolerance, _check_win_size
+from saxpy.discord import _below_tolerance, _check_seed, _check_win_size, _no_candidate
 from saxpy.distance import euclidean, squared_distances
 from saxpy.impute import _impute
 from saxpy.sax import _check_strategy, sax_via_window
@@ -33,11 +33,12 @@ def find_discords_hotsax(
     depend on the RNG.
 
     ``random_state`` makes the search *trajectory* reproducible too: pass an int
-    (or a ``numpy.random.Generator``) to seed the shuffle, so the distance-call
-    count is deterministic run-to-run. The default ``None`` keeps the historical
-    unseeded behavior (a fresh, independently-seeded generator each call; the
-    visit order, and only the visit order, is nondeterministic). The returned
-    discords are identical either way.
+    (NumPy integers included) or a ``numpy.random.Generator`` to seed the shuffle, so
+    the distance-call count is deterministic run-to-run. The default ``None`` keeps
+    the historical unseeded behavior (a fresh, independently-seeded generator each
+    call; the visit order, and only the visit order, is nondeterministic). The
+    returned discords are identical either way. Any other type raises ``TypeError``,
+    as in brute force and RRA, which take a ``random.Random`` as well.
 
     The search stops when the best remaining nearest-neighbour distance is below
     :data:`saxpy.discord.DISCORD_TOLERANCE` (1e-9), as brute force does, so it can
@@ -49,12 +50,13 @@ def find_discords_hotsax(
     """
     _check_znorm_threshold(znorm_threshold)
     _check_strategy(None, sax_type)
+    _check_seed(random_state)
     series = _impute(series)
     _check_win_size(win_size, len(series))
     rng = (
         random_state
         if isinstance(random_state, np.random.Generator)
-        else np.random.default_rng(random_state)
+        else np.random.default_rng(None if random_state is None else int(random_state))
     )
     discords = list()
 
@@ -93,10 +95,11 @@ def find_discords_hotsax(
         )
 
         # -1: no candidate has a neighbour. A best candidate below DISCORD_TOLERANCE,
-        # 0.0 included, is a repeat: stop with one log line.
-        if -1 == best_discord[0] or _below_tolerance(
-            best_discord[1], len(discords), num_discords, "HOT-SAX"
-        ):
+        # 0.0 included, is a repeat. Either way, stop with one log line.
+        if -1 == best_discord[0]:
+            _no_candidate(len(discords), num_discords, "HOT-SAX")
+            break
+        if _below_tolerance(best_discord[1], len(discords), num_discords, "HOT-SAX"):
             break
 
         discords.append(best_discord)

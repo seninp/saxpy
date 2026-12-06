@@ -7,17 +7,15 @@ from sklearn.cluster import KMeans
 
 from saxpy.alphabet import cuts_for_asize
 from saxpy.impute import _impute
-from saxpy.paa import paa
+from saxpy.paa import _check_sax_type, paa
 from saxpy.strfunc import idx2letter
 from saxpy.znorm import _check_znorm_threshold, znorm
-
-_SAX_TYPES = ("unidim", "independent", "energy", "repeat")
 
 
 def _check_strategy(nr_strategy=None, sax_type="unidim"):
     """Raise ``ValueError`` unless ``nr_strategy`` is ``"exact"``, ``"mindist"``, ``"none"``
-    or ``None`` and ``sax_type`` is one of ``_SAX_TYPES``. The test is exact: ``"EXACT"`` is
-    not ``"exact"``."""
+    or ``None`` and ``sax_type`` is one of ``saxpy.paa._SAX_TYPES``. The test is exact:
+    ``"EXACT"`` is not ``"exact"``."""
     if not (
         nr_strategy is None
         or (isinstance(nr_strategy, str) and nr_strategy in ("exact", "mindist", "none"))
@@ -25,11 +23,7 @@ def _check_strategy(nr_strategy=None, sax_type="unidim"):
         raise ValueError(
             f"nr_strategy must be one of 'exact', 'mindist', 'none' or None, got {nr_strategy!r}"
         )
-    if not (isinstance(sax_type, str) and sax_type in _SAX_TYPES):
-        raise ValueError(
-            "sax_type must be one of 'unidim', 'independent', 'energy' or 'repeat', "
-            f"got {sax_type!r}"
-        )
+    _check_sax_type(sax_type)
 
 
 def _symbol_index(num, cuts):
@@ -235,8 +229,10 @@ def sax_via_window(
                 "multi-dimensional SAX vectors available to cluster; reduce "
                 "alphabet_size, widen the window, or provide more data."
             )
-        # n_init=1 is scikit-learn's default since 1.4 ("auto" with k-means++); set
-        # explicitly so older releases, whose default was 10, give the same words.
+        # n_init=1, one k-means++ run, is what scikit-learn's default "auto" means since 1.4;
+        # set explicitly, older releases (default 10 runs) also run once. That does not make
+        # their words equal: scikit-learn 1.4.0 and earlier give other words for the
+        # sax_via_window doctest, which is why the dependency floor is scikit-learn>=1.4.2.
         kmeans = KMeans(n_clusters=alphabet_size, n_init=1, random_state=0).fit(multidim_sax_list)
 
         # Cluster indices in sorted order.

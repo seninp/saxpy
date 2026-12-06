@@ -27,7 +27,8 @@ classifiers = [
 ]
 # Lower bounds: scipy.optimize.direct (cv_error, optimize_parameters) is new in scipy 1.9;
 # scikit-learn before 1.4.1 clusters SAX-REPEAT vectors differently (other words); numpy
-# 1.22 is the oldest with Python 3.10 wheels. The test suite passes at these bounds.
+# 1.22.0 is the oldest release we run the test suite with (1.21.2 is the first with Python
+# 3.10 wheels and may work, untested). The test suite passes at these bounds.
 dependencies = [
     "numpy>=1.22",
     "scipy>=1.9",

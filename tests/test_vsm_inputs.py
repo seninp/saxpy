@@ -29,11 +29,39 @@ def test_labels_are_kept_as_written(tmp_path):
     assert sorted(data) == ["-3", "1", "1.5", "2", "2.4999", "walk"]
 
 
-@pytest.mark.parametrize("label", ["inf", "-inf", "nan"])
+def test_whole_numbers_are_compared_exactly(tmp_path):
+    """Before, a label went through float, so integers above 2**53 merged:
+    10000000000000001 and 10000000000000000 loaded as one class."""
+    labels = ["10000000000000001", "10000000000000000", "1", "1.0", "01", "+1", "1e0", "1."]
+    data = load_ucr_data(_write(tmp_path, labels + ["1.5", "1.50", "-0", "1e3", "1e5000"]))
+    assert {k: len(v) for k, v in data.items()} == {
+        "10000000000000001": 1,
+        "10000000000000000": 1,
+        "1": 6,
+        "1.5": 1,
+        "1.50": 1,
+        "0": 1,
+        "1000": 1,
+        "1e5000": 1,  # over 4300 digits: kept as written
+    }
+
+
+@pytest.mark.parametrize("label", ["inf", "-inf", "nan", "NaN", "Infinity", "INF", "sNaN"])
 def test_non_finite_label_names_the_line(tmp_path, label):
-    """Before, 'inf' raised OverflowError and 'nan' ValueError, neither naming the line."""
+    """Before, 'inf' and '-inf' raised OverflowError without naming the line, and 'nan' or
+    'NaN' loaded as a class of its own."""
     path = _write(tmp_path, ["1", "2", label])
     with pytest.raises(ValueError, match=rf"line 3: the label '{label}' is not finite$"):
+        load_ucr_data(path)
+
+
+def test_bad_value_names_the_line(tmp_path):
+    """Before, 'could not convert string to float' without the file or line."""
+    path = tmp_path / "bad.txt"
+    path.write_text("1 1 2 3\n2 1 NA 3\n")
+    with pytest.raises(
+        ValueError, match=r"bad.txt: line 2: could not convert string to float: 'NA'$"
+    ):
         load_ucr_data(path)
 
 

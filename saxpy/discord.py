@@ -40,26 +40,50 @@ def _below_tolerance(nn_distance, found, requested, search):
     return False
 
 
+def _no_candidate(found, requested, search):
+    """Log one line when a search stops because no remaining candidate has a neighbour."""
+    _log.info(
+        "%s: stopped after %d of %d discords: no remaining candidate has a neighbour "
+        "outside its exclusion zone",
+        search,
+        found,
+        requested,
+    )
+
+
+def _check_seed(random_state, python_rng=False):
+    """Raise ``TypeError`` unless ``random_state`` is ``None``, an int (NumPy integers
+    included) or a ``numpy.random.Generator``; with ``python_rng`` a ``random.Random`` is
+    accepted too. The one rule for every discord search's ``random_state``."""
+    if random_state is None or isinstance(random_state, numbers.Integral | np.random.Generator):
+        return
+    if python_rng and isinstance(random_state, random.Random):
+        return
+    accepted = (
+        "None, an int, a numpy.random.Generator or a random.Random"
+        if python_rng
+        else "None, an int or a numpy.random.Generator"
+    )
+    raise TypeError(f"random_state must be {accepted}, got {type(random_state).__name__}")
+
+
 def _python_rng(random_state):
     """A ``random.Random`` for ``random_state``: ``None`` or an int seeds a new one, a
     ``random.Random`` is used as is, and a ``numpy.random.Generator`` seeds a new one from
     one draw (so the Generator advances, as any use of it does)."""
+    _check_seed(random_state, python_rng=True)
     if isinstance(random_state, random.Random):
         return random_state
     if isinstance(random_state, np.random.Generator):
         return random.Random(int(random_state.integers(2**63)))
-    if random_state is None or isinstance(random_state, numbers.Integral):
-        return random.Random(random_state)
-    raise TypeError(
-        "random_state must be None, an int, a numpy.random.Generator or a random.Random, "
-        f"got {type(random_state).__name__}"
-    )
+    # random.Random takes only a Python int (or None): np.int64(3) raises TypeError
+    return random.Random(None if random_state is None else int(random_state))
 
 
 def _check_win_size(win_size, n):
     """Raise ``ValueError`` unless ``win_size`` is an integer from 1 to ``n``, the series
-    length (the messages RRA gives)."""
-    if not isinstance(win_size, numbers.Integral) or win_size < 1:
+    length. ``True`` and ``False`` are not window sizes."""
+    if isinstance(win_size, bool) or not isinstance(win_size, numbers.Integral) or win_size < 1:
         raise ValueError("win_size must be a positive integer.")
     if win_size > n:
         raise ValueError("win_size cannot exceed the series length.")
@@ -111,9 +135,10 @@ def find_discords_brute_force(
     while len(discords) < num_discords:
         bestDiscord = find_best_discord_brute_force(series, win_size, globalRegistry, znorms)
 
-        if -1 == bestDiscord[0] or _below_tolerance(
-            bestDiscord[1], len(discords), num_discords, "brute force"
-        ):
+        if -1 == bestDiscord[0]:
+            _no_candidate(len(discords), num_discords, "brute force")
+            break
+        if _below_tolerance(bestDiscord[1], len(discords), num_discords, "brute force"):
             break
 
         discords.append(bestDiscord)

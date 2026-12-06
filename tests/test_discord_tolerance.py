@@ -92,6 +92,38 @@ def test_no_log_line_when_all_discords_found(name, caplog):
     assert not [r for r in caplog.records if "DISCORD_TOLERANCE" in r.getMessage()]
 
 
+@pytest.mark.parametrize("name", ["brute_force", "hotsax"])
+def test_one_log_line_when_no_window_has_a_neighbour(name, caplog):
+    """w 40 on 60 points: every window's zone covers every other start. Before, [] and no
+    log line."""
+    search = {
+        "brute_force": lambda: find_discords_brute_force(np.arange(60.0), 40, 2),
+        "hotsax": lambda: find_discords_hotsax(np.arange(60.0), 40, 2, 3, 3),
+    }[name]
+    with caplog.at_level(logging.INFO, logger="saxpy"):
+        assert search() == []
+    label = {"brute_force": "brute force", "hotsax": "HOT-SAX"}[name]
+    assert [r.getMessage() for r in caplog.records] == [
+        f"{label}: stopped after 0 of 2 discords: no remaining candidate has a neighbour "
+        "outside its exclusion zone"
+    ]
+
+
+def test_rra_logs_when_no_candidate_has_a_neighbour(caplog):
+    """With 'mindist' this walk keeps too few words for a repeated digram, so RePair builds
+    no rule; the one interval, the zero-coverage run [0, 300), has no neighbour outside
+    its zone. RRA returned [] without a word."""
+    x = np.random.default_rng(0).standard_normal(300).cumsum()
+    with caplog.at_level(logging.INFO, logger="saxpy"):
+        assert find_discords_rra(x, 30, 4, 4, "mindist", 0.01, 3) == []
+    records = [r for r in caplog.records if "no remaining candidate" in r.getMessage()]
+    assert [r.getMessage() for r in records] == [
+        "RRA: stopped after 0 of 3 discords: no remaining candidate has a neighbour "
+        "outside its exclusion zone"
+    ]
+    assert records[0].levelno == logging.INFO
+
+
 def test_distance_just_above_tolerance_is_reported():
     """The test is strict: a candidate at or above 1e-9 is still a discord. A repeat
     shifted by 2e-9 * N(0, 1) has NN distances of order 1e-8."""
