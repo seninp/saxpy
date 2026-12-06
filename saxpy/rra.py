@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from saxpy.discord import _below_tolerance
+from saxpy.discord import _below_tolerance, _check_win_size
 from saxpy.distance import euclidean
 from saxpy.impute import _impute
 from saxpy.paa import paa as _paa
@@ -351,12 +351,9 @@ def find_discords_rra(
     """
     _check_znorm_threshold(znorm_threshold)
     series = np.asarray(_impute(series), dtype=float)
-    if win_size < 1:
-        raise ValueError("win_size must be a positive integer.")
+    _check_win_size(win_size, len(series))
     if span_cache_mb is not None and span_cache_mb < 0:
         raise ValueError("span_cache_mb must be >= 0 or None.")
-    if len(series) < win_size:
-        raise ValueError("win_size cannot exceed the series length.")
 
     # SAX words per window. Pass nr_strategy through explicitly -- sax_via_window
     # defaults to 'exact', which would collapse equal-word runs and break the

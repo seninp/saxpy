@@ -9,6 +9,8 @@ differed from an exhaustive search in the same 5 walks in both. The oracle here 
 exhaustive search over RRA's own candidate intervals.
 """
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -120,6 +122,20 @@ def test_ecg0606_three_discords():
         (430, 531, 0.05258209490111305),
         (315, 418, 0.041257250309891184),
         (23, 126, 0.03454033393429082),
+    ]
+
+
+def test_zone_end_in_the_random_phase():
+    """R's set.seed(30) walk (cumsum(rnorm(200)), 17 digits). In the random phase an interval
+    starting at the candidate's end is a neighbour: a zone one point wider (start <=
+    mark_end) gives a third discord of [175, 196) at 0.21700. jmotif-R with the
+    exclusion-zone rule gives these three discords, distance bits included."""
+    x = np.array(Path(__file__).with_name("r_walk_seed30.txt").read_text().split(), dtype=float)
+    found = find_discords_rra(x, 20, 3, 3, "none", 0.01, 3)
+    assert [(d.start, d.end, d.nn_distance) for d in found] == [
+        (49, 72, 0.30672189101258995),
+        (73, 94, 0.26663596698604336),
+        (173, 194, 0.20213924673041647),
     ]
 
 

@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from saxpy.discord import _below_tolerance, _check_win_size
+from saxpy.discord import _below_tolerance, _check_win_size, _no_candidate
 from saxpy.distance import euclidean, squared_distances
 from saxpy.impute import _impute
 from saxpy.sax import sax_via_window
@@ -92,10 +92,11 @@ def find_discords_hotsax(
         )
 
         # -1: no candidate has a neighbour. A best candidate below DISCORD_TOLERANCE,
-        # 0.0 included, is a repeat: stop with one log line.
-        if -1 == best_discord[0] or _below_tolerance(
-            best_discord[1], len(discords), num_discords, "HOT-SAX"
-        ):
+        # 0.0 included, is a repeat. Either way, stop with one log line.
+        if -1 == best_discord[0]:
+            _no_candidate(len(discords), num_discords, "HOT-SAX")
+            break
+        if _below_tolerance(best_discord[1], len(discords), num_discords, "HOT-SAX"):
             break
 
         discords.append(best_discord)
