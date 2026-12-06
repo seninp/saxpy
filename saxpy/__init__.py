@@ -11,6 +11,7 @@ except PackageNotFoundError:  # package is not installed (e.g. running from a so
 __author__ = "Pavel Senin <seninp@gmail.com>"
 
 _EXPORTS = {
+    "DISCORD_TOLERANCE": ("saxpy.discord", "DISCORD_TOLERANCE"),
     "RRADiscord": ("saxpy.rra", "RRADiscord"),
     "RepairRule": ("saxpy.repair", "RepairRule"),
     "bags_to_tfidf": ("saxpy.saxvsm", "bags_to_tfidf"),
@@ -24,6 +25,7 @@ _EXPORTS = {
     "find_discords_brute_force": ("saxpy.discord", "find_discords_brute_force"),
     "find_discords_hotsax": ("saxpy.hotsax", "find_discords_hotsax"),
     "find_discords_rra": ("saxpy.rra", "find_discords_rra"),
+    "interpolate_nan": ("saxpy.impute", "interpolate_nan"),
     "load_ucr_data": ("saxpy.saxvsm", "load_ucr_data"),
     "manyseries_to_wordbag": ("saxpy.saxvsm", "manyseries_to_wordbag"),
     "optimize_parameters": ("saxpy.saxvsm_optimize", "optimize_parameters"),
