@@ -105,9 +105,11 @@ All notable changes to saxpy are documented here. This project adheres to
   on. The test suite passes with numpy 1.22.0, scipy 1.9.0 and scikit-learn 1.4.2 on Python
   3.10. `KMeans` now gets `n_init=1` explicitly, the value its default `"auto"` takes since
   scikit-learn 1.4; words do not change.
-- **Brute force and HOT-SAX check `win_size`** — a window longer than the series raises
-  `ValueError: win_size cannot exceed the series length.`, and one that is not an integer of
-  at least 1 raises `ValueError: win_size must be a positive integer.`, as in RRA. Before,
+- **Every discord search checks `win_size`** — in brute force, HOT-SAX and RRA a window
+  longer than the series raises `ValueError: win_size cannot exceed the series length.`, and
+  one that is not an integer of at least 1, or is `True` or `False`, raises
+  `ValueError: win_size must be a positive integer.` RRA had both messages but raised
+  `TypeError` for `20.0`, and all three took `True` as a window of 1. Before the check,
   brute force failed inside NumPy (`can only specify one unknown dimension`), HOT-SAX returned
   `[]`, a window of 0 or less gave `Cannot z-normalize an empty series.`, and `20.0` gave a
   `TypeError`.
@@ -311,6 +313,11 @@ All notable changes to saxpy are documented here. This project adheres to
   visits the same windows. `find_best_discord_hotsax` returns `(position, 0.0)` in that case
   instead of `(-1, 0.0)`, and `(-1, -1.0)` instead of `(-1, 0.0)` when no window has a
   neighbour.
+- **Brute force and HOT-SAX log when no window has a neighbour** — when every remaining
+  window's exclusion zone covers every other start (w 40 on 60 points), both returned the
+  discords found so far, often `[]`, with no log line. They now log one INFO line,
+  `HOT-SAX: stopped after 0 of 2 discords: no remaining candidate has a neighbour outside its
+  exclusion zone`, as they do at the tolerance stop.
 - **RRA compares zero-coverage runs at their own spans** — since 2.0.0, RRA stored each
   uncovered run (rule `-1`) as series positions but read it back through the SAX token index.
   With `nr_strategy="exact"` or `"mindist"` the lookup raised `IndexError` (25 and 31 of 60
