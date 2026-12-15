@@ -36,6 +36,19 @@ All notable changes to saxpy are documented here. This project adheres to
   NumPy 1.x (`TypeError`) and a narrow type at its maximum, such as `np.int8(127)`, under
   NumPy 2 (`IndexError`) now give the PAA of that size.
 
+### Other
+- **Docs:** a README section compares saxpy's SAX conversion with sktime, tslearn, pyts and
+  aeon: breakpoints, PAA, a value on a breakpoint, flat series, how many words agree, features.
+  `benchmarks/compare_sax_libs.py` generates its table; the libraries are not dependencies of
+  saxpy.
+- **Repository:** the environment line of `benchmarks/discord_bench.py` says when a run had
+  uncommitted changes.
+- **Correction to the 2.2.0 notes,** which say `scipy.stats.norm.ppf` "was off by up to 7 ulp
+  in 116 of the 190 cuts". Most of that difference is not scipy's: for 101 of the 190, `k / a`
+  rounded to a double has another correctly rounded quantile than `k / a` itself. With scipy
+  1.17.1, `norm.ppf` differs from the exact quantile of the double it is given in 66 cuts, by
+  at most 3 ulp. The comment in `saxpy/alphabet.py` says so now.
+
 ## [2.2.0] — 2026-12-06
 
 ### Results change
