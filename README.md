@@ -556,6 +556,58 @@ in the script, from a reading of the libraries' source, are the saxpy column, th
 and the SAX-VSM cells of tslearn and aeon. The libraries are not dependencies of saxpy; the script's docstring gives the command that runs it
 in a throwaway environment.
 
+## Discord discovery on the UCR anomaly archive
+
+The UCR Time Series Anomaly Archive (`UCR_TimeSeriesAnomalyDatasets2021.zip` from
+<https://www.cs.ucr.edu/~eamonn/time_series_data_2018/>) holds 250 univariate series. Each has
+one labelled anomaly, after a training prefix whose end the file name gives. Each method gives
+one answer for a series, a point in the test region (the points after the prefix). The answer
+is right by Wu and Keogh's rule for the archive: with L = end − begin + 1, an answer P is right
+if min(begin − L, begin − 100) < P < max(end + L, end + 100).
+
+The windows, lengths, method settings, answer rules and the scoring rule were fixed before any
+method saw the labels. Two rules came later, after earlier runs had seen them: the time limit
+(lower in a first, partial run) and the solo rerun of calls that did not finish under load.
+
+  * **Window.** "period" comes from the training prefix alone: the lag of the highest autocorrelation peak after the autocorrelation first goes below 0, within lags 10 to 1,000 (at most a third of the prefix), over its first 20,000 points; 100 when there is no such peak. Rule "100" uses window 100 on every series.
+  * **RRA** (saxpy's `find_discords_rra`): PAA 4, alphabet 4; numerosity reduction `"none"` and `"exact"` at the period window, `"none"` at window 100, run on the test region; the answer is the centre of its top discord.
+  * **HOT-SAX** (saxpy's `find_discords_hotsax`): PAA 3, alphabet 3, at both windows, run on the test region; the answer is the centre of its top discord. A call whose table of z-normalized windows would exceed 1 GiB is skipped and counts as wrong.
+  * **One-line detectors** on the test region, as a baseline: the largest absolute difference, the largest moving standard deviation of the differences, and the smallest moving standard deviation of the series, the last two over 20 points.
+  * **MERLIN** (aeon's `MERLIN`): its DRAG search, `MERLIN._find_index`, on the test region at up to 16 lengths evenly spaced from half the period window (at least 8 points) to twice it (at most half the test region), with the radius schedule of `MERLIN._predict`. `_predict` itself searches every integer length in that range and marks the start of each length's discord, without a single answer; here the answer is the centre of the discord with the largest distance divided by the square root of its length.
+  * **MADRID** (aeon's `MADRID`): `predict_discords` on the whole series, the training prefix as its warm-up, at lengths from the same lower end in steps of a fifteenth of the range (capped at the shorter of prefix and test region); the answer is the centre of its `best_interval`.
+  * **Time limit.** Each call has a time limit, named in the stamp; a call over it counts as wrong. A call that does not finish while other runs share the machine is rerun alone on the same machine, and the rerun's result replaces the first.
+
+Each method ran in one configuration fixed in advance, so the table compares these
+implementations as run, not the algorithms in general. MERLIN and MADRID are aeon's
+implementations at the aeon version in the stamp. Where an answer is right, the IoU column
+compares the method's interval with the labelled anomaly (intersection over union), and the
+next column compares their lengths; a one-line detector gives a single point. The last column
+counts right answers on the series where no one-line detector is right.
+
+<!-- ucr-anomaly:start -->
+_Generated 2026-12-16 14:06 UTC by `uv run python benchmarks/ucr_anomaly.py report --update-readme results-rzking.jsonl results_rivals-rzking.jsonl reruns-merlin-sample.jsonl reruns-rra.jsonl --env env-rzking.json`. RRA, HOT-SAX and the one-liners ran on 2026-12-15, AMD Ryzen 9 5950X 16-Core Processor, with saxpy 2.2.0 (5040373), Python 3.12.13, NumPy 2.5.5; MERLIN and MADRID ran on 2026-12-15, AMD Ryzen 9 5950X 16-Core Processor, with aeon 1.6.0 and saxpy 2.2.0 (5040373), Python 3.12.13, NumPy 2.3.5. Time limit 600 s a call. Interim: 106 calls not finished under load and not yet rerun alone._
+
+| Method | Right, of 250 | Share | Not finished | Seconds, median | IoU where right, median | Length / anomaly, median | Right on the 135 series no one-liner gets right |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| RRA none, period | 128 | 51% | 9 | 6.40 | 0.40 | 1.02 | 59 (44%) |
+| RRA exact, period | 52 | 21% | 0 | 0.59 | 0.46 | 0.92 | 16 (12%) |
+| RRA none, 100 | 108 | 43% | 9 | 6.81 | 0.34 | 0.98 | 54 (40%) |
+| HOT-SAX, period | 136 | 54% | 4 | 3.83 | 0.40 | 1.01 | 66 (49%) |
+| HOT-SAX, 100 | 127 | 51% | 0 | 2.84 | 0.32 | 0.99 | 62 (46%) |
+| `argmax(abs(diff(x)))` | 80 | 32% | 0 | 0.00 | – | – | – |
+| `argmax(movstd(diff(x), 20))` | 85 | 34% | 0 | 0.00 | – | – | – |
+| `argmin(movstd(x, 20))` | 30 | 12% | 0 | 0.00 | – | – | – |
+| MERLIN | 84 | 34% | 104 | 183.35 | 0.40 | 1.50 | 35 (26%) |
+| MADRID | 116 | 46% | 4 | 3.01 | 0.44 | 1.15 | 51 (38%) |
+
+A one-line detector is right on 115 of the 250 series. HOT-SAX, period: skipped 8 series, where its table of z-normalized windows would exceed 1 GiB; these count as wrong. Seconds were measured with 12 processes at once and are inflated, until a solo timing pass replaces them; the 32 calls rerun alone were timed alone.
+<!-- ucr-anomaly:end -->
+
+[`benchmarks/ucr_anomaly.py`](https://github.com/seninp/saxpy/blob/master/benchmarks/ucr_anomaly.py)
+runs the methods, reruns single calls and generates the block. Neither the archive nor aeon is
+a dependency of saxpy; the script's docstring gives the archive's checksum and the commands,
+with aeon in a throwaway environment.
+
 ## Algorithm performance
 
 These numbers describe saxpy as a reference Python implementation. Use them to judge scale;

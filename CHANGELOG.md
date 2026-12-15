@@ -30,6 +30,9 @@ All notable changes to saxpy are documented here. This project adheres to
   `saxpy.saxvsm_optimize` no longer imports `cosine_distance` or `manyseries_to_wordbag`.
   `cv_error` now converts the training rows, like the held-out rows, with
   `saxpy.saxvsm_optimize.series_to_wordbag`; that is the name to replace to change either.
+- **Docs:** a README section reports discord discovery on the UCR Time Series Anomaly Archive
+  by RRA, HOT-SAX, three one-line detectors and aeon's MERLIN and MADRID, one answer a series;
+  `benchmarks/ucr_anomaly.py` runs the benchmark and generates its table.
 
 ## [2.3.0] — 2026-12-15
 

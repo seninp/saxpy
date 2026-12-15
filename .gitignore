@@ -29,7 +29,10 @@ benchmarks/*
 !benchmarks/discord_bench.py
 !benchmarks/span_budget.py
 !benchmarks/compare_sax_libs.py
+!benchmarks/ucr_anomaly.py
 saxpy_benchmark_report.html
+# results of benchmarks/ucr_anomaly.py, at their default names
+/ucr-anomaly-*.jsonl
 
 # Cursor / Claude / agent artifacts — never commit
 .cursor/
