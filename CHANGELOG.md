@@ -21,8 +21,8 @@ All notable changes to saxpy are documented here. This project adheres to
   bits. A call is 1.15× faster for 100 points to 3 segments and 12× for 1,000 points to 100.
   RRA reduces its spans with it: on the README's four series its search is 1.07–1.29× faster
   (1.09–1.49× with its prep), and its peak memory rises by about 0.8 MiB. `paa` keeps the
-  segment layout of up to 128 (length, segments) pairs for series up to 1,024 points, 7 MiB
-  at the most.
+  segment layout of up to 128 (length, segments) pairs for series up to 1,024 points, about
+  7.4 MiB at the most.
 - **`ts_to_string` looks up all letters at once** for a 1-D numeric series; the letters are
   unchanged.
 - **Small inputs take up to about 40 µs longer,** a fixed cost of the array code: `paa` is

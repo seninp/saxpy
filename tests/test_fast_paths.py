@@ -10,6 +10,7 @@ summation order, of a weight or of a tie rule fails here, and so does a new warn
 """
 
 import math
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -417,6 +418,22 @@ def test_tiny_values_under_seterr_raise_behave_as_window_by_window(scale, raises
         else:
             words = window_words_2_2_0(series, 7, 3, 3)
             assert_words(sax_via_window(series, 7, 3, 3, "none"), words, "none", f"scale {scale}")
+
+
+def test_flat_window_is_not_divided_under_seterr_warn():
+    """``_znorm_univariate`` returns zeros for a flat window without dividing it. A deviation
+    of 1e-320 over an SD below the threshold underflows if divided, so a division would add an
+    underflow warning that 2.2.0 did not give."""
+    series = np.array([-1e-3, 1e-320, 1e-3])
+    with np.errstate(all="ignore", under="warn"):
+        with warnings.catch_warnings(record=True) as old:
+            warnings.simplefilter("always")
+            words = window_words_2_2_0(series, 3, 1, 3)
+        with warnings.catch_warnings(record=True) as new:
+            warnings.simplefilter("always")
+            got = sax_via_window(series, 3, 1, 3, "none")
+    assert {str(w.message) for w in new} == {str(w.message) for w in old}
+    assert_words(got, words, "none", "flat window")
 
 
 def test_znorm_rows_on_one_column_gives_zeros():

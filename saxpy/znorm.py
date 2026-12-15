@@ -91,8 +91,11 @@ def _znorm_rows(rows, znorm_threshold):
             var[var < 0.0] = 0.0
             sd = np.sqrt(var)
 
-        d /= sd[:, None]
-        d[~(sd >= znorm_threshold)] = 0.0
+        # Divide only the rows above the threshold: _znorm_univariate returns zeros for a flat
+        # window without dividing it, so a division there must not warn either.
+        keep = (sd >= znorm_threshold)[:, None]
+        np.divide(d, sd[:, None], out=d, where=keep)
+        d[~keep[:, 0]] = 0.0
     return d
 
 

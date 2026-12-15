@@ -54,7 +54,7 @@ def _build_paa_plan(length, paa_num):
 
 
 # Plans of series up to 1024 points are cached, 128 at most: about 17 bytes per point each
-# (up to 57 when the segments are nearly as many as the points), 7 MiB together at the most.
+# (up to 59 when the segments are nearly as many as the points), about 7.4 MiB together at most.
 # Building a plan takes longer than applying it, so without the cache a call on a short
 # series would be slower than the per-point loop it replaced.
 _PLAN_CACHE_MAX_LENGTH = 1024
