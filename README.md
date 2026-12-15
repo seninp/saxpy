@@ -512,7 +512,7 @@ and the details.
 ## Comparison with other Python libraries
 
 sktime, tslearn, pyts and aeon also convert time series to SAX words. Called as the line under
-the table says, the four gave saxpy's word for every random series whose length is a multiple
+the table says, the four gave saxpy's word for every one of the table's random series whose length is a multiple
 of the word size. They differ from saxpy, and from one another, in the cases below, so a check
 of saxpy against one of them can show other words for the same series. Each case holds for the
 versions named above the table.
@@ -533,21 +533,22 @@ _Generated 2026-12-15 14:36 UTC by `uv run --no-project --with . --with tslearn 
 | Numeric MINDIST | no | no | yes | no | yes |
 | Inverse transform | no | no | yes | no | yes |
 | SAX-VSM | yes | no | no | yes | no |
-| HOT-SAX and RRA discords | yes | no | no | no | no (it has MERLIN and MADRID) |
+| HOT-SAX and RRA discords | yes | no | no | no | no (it has the discord detectors MERLIN, MADRID, DAMP, STOMP and LeftSTAMPi) |
 | Time for 2,000 series of 128 points | 52–56 ms | 1491–1500 ms | 939–1122 ms | 2–3 ms | 4–6 ms |
 
-The word rows call sktime `SAX`; tslearn `SymbolicAggregateApproximation` after `TimeSeriesScalerMeanVariance`; pyts `SymbolicAggregateApproximation(strategy="normal")` after `StandardScaler` and `PiecewiseAggregateApproximation`; aeon `SAX(znormalized=False)`. saxpy's brute-force and HOT-SAX discords on ecg0606 (window 100, three discords) are the three windows with the largest nearest-neighbour distance in stumpy's distance profiles under saxpy's exclusion zone (one window; stumpy's default is a quarter of one): the same positions, and distances equal to 1e-6. Of the 2,200 sliding-window words of ecg0606 (window 100, PAA 4, alphabet 4), 1 differs in pyts (window 1707) and 1 differs in aeon (window 87).
+The word rows call sktime `SAX`; tslearn `SymbolicAggregateApproximation` after `TimeSeriesScalerMeanVariance`; pyts `SymbolicAggregateApproximation(strategy="normal")` after `StandardScaler` and `PiecewiseAggregateApproximation`; aeon `SAX(znormalized=False)`. saxpy's brute-force and HOT-SAX discords on ecg0606 (window 100, three discords) are the three windows with the largest nearest-neighbour distance in stumpy's distance profiles under saxpy's exclusion zone (one window; stumpy's default is a quarter of one): the same positions, and distances equal to within 1e-6. Of the 2,200 sliding-window words of ecg0606 (window 100, PAA 4, alphabet 4), 1 differs in pyts (window 1707) and 1 differs in aeon (window 87).
 <!-- compare-libs:end -->
 
-  * **PAA when the word size does not divide the length.** saxpy and sktime split a point that straddles two segments between them, as jmotif-sax and jmotif-R do. tslearn 0.11.0's `PiecewiseAggregateApproximation` uses whole segments whose lengths differ by at most one: segment `i` of `w` runs from point `i * n // w` up to `(i + 1) * n // w`. tslearn 0.10.0 gave each segment `n // w` points and dropped the points after the last whole segment. aeon's `PAA` uses whole segments of unequal length, the longer ones first (`np.array_split`). pyts's `PiecewiseAggregateApproximation` by default uses segments of equal length, some of which share a point with the next, and whole segments of unequal length with `overlapping=False`.
+  * **PAA when the word size does not divide the length.** saxpy and sktime's `SAX` split a point that straddles two segments between them, as jmotif-sax and jmotif-R do. tslearn 0.11.0's `PiecewiseAggregateApproximation` uses whole segments whose lengths differ by at most one: segment `i` of `w` runs from point `i * n // w` up to `(i + 1) * n // w`. tslearn 0.10.0 gave each segment `n // w` points and dropped the points after the last whole segment. aeon's `PAA` uses whole segments of unequal length, the longer ones first (`np.array_split`). pyts's `PiecewiseAggregateApproximation` by default (`overlapping=True`) uses segments of equal length, some of which share a point with the next, and whole segments of unequal length with `overlapping=False`.
   * **pyts's `SymbolicAggregateApproximation` by default** takes its breakpoints from each series' own quantiles (`strategy="quantile"`); `strategy="normal"`, the default of its `BagOfWords` and `SAXVSM`, gives the Gaussian breakpoints of SAX. pyts gives a value that lies on a breakpoint the letter below it, as sktime's `SAXlegacy` does; the SAX paper, saxpy, sktime's `SAX`, tslearn and aeon give the letter above.
-  * **Flat and near-flat series.** saxpy returns zeros for a standard deviation below `znorm_threshold` (0.01), so the series gets the middle letter (for an even alphabet, the letter above 0). sktime, tslearn, aeon and pyts's `StandardScaler` scale a near-flat series to unit variance, so its noise decides the letters. pyts's `BagOfWords` and `SAXVSM` leave a window unscaled below their `threshold_std` (0.01, measured after the whole series is standardized).
+  * **Flat and near-flat series.** saxpy returns zeros for a standard deviation below `znorm_threshold` (0.01), so the series gets the middle letter (for an even alphabet, the letter above 0). sktime, tslearn, aeon and pyts's `StandardScaler` scale a near-flat series to unit variance, so its noise decides the letters. pyts's `BagOfWords` and `SAXVSM`, with their default `strategy="normal"`, leave a window unscaled below their `threshold_std` (0.01, measured after the whole series is standardized).
   * **z-normalization arithmetic.** saxpy adds left to right, as jmotif-sax and jmotif-R do, and takes the variance of the deviations `d` as `(sum(d**2) - sum(d)**2 / n) / n`, as jmotif-sax 2.1.0 does; NumPy's `mean` and `std`, which aeon's `SAX` calls, add in pairs. pyts's `BagOfWords` (with its default `strategy="normal"`) standardizes the whole series, then each window. A segment mean within rounding error of a breakpoint can then get another letter. Both sliding-window words counted under the table differ in this step: with saxpy's z-normalized window, left-to-right and pairwise PAA sums both give saxpy's word.
   * **Breakpoints.** sktime's `SAX`, tslearn and aeon compute them as `norm.ppf(k / a)` in double precision, pyts as `norm.ppf(np.linspace(0, 1, a + 1)[1:-1])`. The probability is rounded to a double before the quantile is taken, and `norm.ppf` adds its own rounding, so many differ from the correctly rounded quantile in the last digits. A correctly rounded quantile of the rounded probability would already miss 101 of the 190 for `k / a` and 109 for pyts's `linspace` values, on any platform. What `norm.ppf` adds depends on the platform, so the count in the table does too: with the same scipy, x86-64 Linux gives more than arm64 macOS. sktime's `SAXlegacy` uses breakpoints rounded to two decimals. The words of the whole-segment row agree all the same.
 
 [`benchmarks/compare_sax_libs.py`](https://github.com/seninp/saxpy/blob/master/benchmarks/compare_sax_libs.py)
-measures the numeric cells and looks most feature rows up in the installed libraries. The
-libraries are not dependencies of saxpy; the script's docstring gives the command that runs it
+measures the numeric cells and looks most feature rows up in the installed libraries. Written
+in the script, from a reading of the libraries' source, are the saxpy column, the discord row
+and the SAX-VSM cells of tslearn and aeon. The libraries are not dependencies of saxpy; the script's docstring gives the command that runs it
 in a throwaway environment.
 
 ## Algorithm performance

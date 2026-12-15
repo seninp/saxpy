@@ -167,7 +167,7 @@ def load() -> dict:
                 "sktime": named(sktime.classification.dictionary_based, "saxvsm"),
                 "tslearn": False,  # no classifier over SAX words
                 "pyts": hasattr(pyts.classification, "SAXVSM"),
-                "aeon": False,  # its dictionary classifiers are BOSS, TDE, WEASEL, MUSE, MrSQM
+                "aeon": False,  # its dictionary classifiers: BOSS, TDE, WEASEL, MUSE, MrSQM, REDCOMETS, MrSEQL
             },
         },
     }
@@ -356,7 +356,10 @@ def block(lib: dict, command: str) -> str:
             row("SAX-VSM", features["SAX-VSM"], "yes"),
             row(
                 "HOT-SAX and RRA discords",
-                {**dict.fromkeys(LIBS, "no"), "aeon": "no (it has MERLIN and MADRID)"},
+                {
+                    **dict.fromkeys(LIBS, "no"),
+                    "aeon": "no (it has the discord detectors MERLIN, MADRID, DAMP, STOMP and LeftSTAMPi)",
+                },
                 "yes",
             ),
             row("Time for 2,000 series of 128 points", time_128),
@@ -366,7 +369,7 @@ def block(lib: dict, command: str) -> str:
             f"{'are' if stumpy_ok else 'ARE NOT'} the three windows with the largest "
             "nearest-neighbour distance in stumpy's distance profiles under saxpy's exclusion "
             "zone (one window; stumpy's default is a quarter of one): the same positions, and "
-            "distances equal to 1e-6. "
+            "distances equal to within 1e-6. "
             f"Of the {n_windows:,} sliding-window words of ecg0606 (window 100, PAA 4, alphabet "
             "4), "
             + " and ".join(
