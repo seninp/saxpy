@@ -5,6 +5,37 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Performance
+- **`sax_via_window` converts all windows together** for the `sax_type` modes `"unidim"`,
+  `"independent"` and `"energy"`: z-normalization, PAA and the letter lookup run on blocks of
+  windows as array operations, with the arithmetic of the per-window code and every sum still
+  left to right. The words, their positions and their order are unchanged. On an AMD Ryzen 9
+  5950X, on ecg0606 (n = 2,299) and a 20,000-point random walk, the `"unidim"` conversion is
+  13–18× faster; on a 1,000 × 2 series `"independent"` is 17–44× and `"energy"` 35× faster;
+  on Cylinder-Bell-Funnel `cv_error` is 7.5× and `optimize_parameters` about 9× faster, and
+  `train_tfidf` with classification at (60, 8, 6) 2.3×. Peak memory rises by about 1.3 MiB.
+  `"repeat"`, a 2-D series in `"unidim"` and a `znorm_threshold` that is not a `float`
+  (`np.float32`, an int) are converted window by window, as before.
+- **`paa` sums all segments in one array operation** in place of a Python loop over the
+  points, with the same weights and the same order of additions, so its values have the same
+  bits. A call is 1.15× faster for 100 points to 3 segments and 12× for 1,000 points to 100.
+  RRA reduces its spans with it: on the README's four series its search is 1.07–1.29× faster
+  (1.09–1.49× with its prep), and its peak memory rises by about 0.8 MiB. `paa` keeps the
+  segment layout of up to 128 (length, segments) pairs for series up to 1,024 points, 7 MiB
+  at the most.
+- **`ts_to_string` looks up all letters at once** for a 1-D numeric series; the letters are
+  unchanged.
+- **Small inputs take up to about 40 µs longer,** a fixed cost of the array code: `paa` is
+  slower up to about 50 points (3 points: about 10 µs where it took 4), `ts_to_string` up to
+  4 values, `sax_by_chunking` at 8 and 30 points (6 to 12 µs), and `sax_via_window` on a
+  series that holds a single window, at every window size tried (8 points: about 62 µs where
+  it took 20; 128 points: 54 µs where it took 38).
+
+### Fixes
+- **A PAA size of a NumPy integer type no longer fails by accident:** `np.uint64` under
+  NumPy 1.x (`TypeError`) and a narrow type at its maximum, such as `np.int8(127)`, under
+  NumPy 2 (`IndexError`) now give the PAA of that size.
+
 ## [2.2.0] — 2026-12-06
 
 ### Results change

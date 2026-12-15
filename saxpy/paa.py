@@ -1,6 +1,7 @@
 """Implements PAA."""
 
-import math
+import operator
+from functools import lru_cache
 
 import numpy as np
 
@@ -16,47 +17,100 @@ def _check_sax_type(sax_type):
         )
 
 
-def _paa2(ts, paa_num):
-    """Fractional-boundary PAA (matches jmotif-R ``_paa2`` / Java ``TSProcessor.paa``).
+def _build_paa_plan(length, paa_num):
+    """Where the segments of a ``length``-point series lie when ``paa_num`` does not divide it.
 
-    Uses left-to-right sequential summation so segment means match the C++/Java
-    reference even when a segment mean is ~0 and IEEE-754 order would flip its sign
-    under NumPy's pairwise ``mean``.
+    Returns ``(idx, w_begin, w_end, pad)``. Segment ``i`` covers the points ``idx[i]``; its
+    first point counts with weight ``w_begin[i]`` and its last with the one entry of
+    ``w_end[i]`` that is not 1.0 (the overlap fraction; 1.0 for a boundary on a point).
+    ``pad`` marks the entries of ``idx`` past the end of a segment shorter than the widest,
+    or is ``None``. The boundaries are those of jmotif-R ``_paa2`` and Java ``TSProcessor.paa``:
+    ``i * (length / paa_num)`` in double precision, the last one ``length``.
     """
-    ts = [float(x) for x in np.asarray(ts, dtype=float).ravel()]
-    length = len(ts)
-    if length == paa_num:
-        return np.array(ts, dtype=float)
-
-    points_per_segment = length / paa_num
-    breaks = [i * points_per_segment for i in range(paa_num + 1)]
+    breaks = np.arange(paa_num + 1, dtype=float) * (length / paa_num)
     breaks[paa_num] = float(length)
+    seg_start, seg_end = breaks[:-1], breaks[1:]
 
-    res = []
-    for i in range(paa_num):
-        seg_start = breaks[i]
-        seg_end = breaks[i + 1]
+    frac_begin = np.ceil(seg_start) - seg_start
+    frac_end = seg_end - np.floor(seg_end)
+    full_begin = np.floor(seg_start).astype(np.intp)
+    full_end = np.minimum(np.ceil(seg_end).astype(np.intp), length)
+    seg_len = full_end - full_begin
 
-        frac_begin = math.ceil(seg_start) - seg_start
-        frac_end = seg_end - math.floor(seg_end)
+    cols = np.arange(seg_len.max())
+    valid = cols < seg_len[:, None]
+    w_end = np.ones(valid.shape)
+    w_end[np.arange(paa_num), seg_len - 1] = np.where(frac_end > 0, frac_end, 1.0)
+    plan = (
+        np.where(valid, full_begin[:, None] + cols, 0),
+        np.where(frac_begin > 0, frac_begin, 1.0),
+        w_end,
+        None if valid.all() else ~valid,
+    )
+    for a in plan:
+        if a is not None:
+            a.flags.writeable = False
+    return plan
 
-        full_begin = int(math.floor(seg_start))
-        full_end = int(math.ceil(seg_end))
-        if full_end > length:
-            full_end = length
 
-        sum_of_elems = 0.0
-        for j in range(full_begin, full_end):
-            v = ts[j]
-            if j == full_begin and frac_begin > 0:
-                v *= frac_begin
-            if j == full_end - 1 and frac_end > 0:
-                v *= frac_end
-            sum_of_elems += v
+# Plans of series up to 1024 points are cached, 128 at most: about 17 bytes per point each
+# (up to 57 when the segments are nearly as many as the points), 7 MiB together at the most.
+# Building a plan takes longer than applying it, so without the cache a call on a short
+# series would be slower than the per-point loop it replaced.
+_PLAN_CACHE_MAX_LENGTH = 1024
+_cached_paa_plan = lru_cache(maxsize=128)(_build_paa_plan)
 
-        res.append(sum_of_elems / points_per_segment)
 
-    return np.array(res, dtype=float)
+def _paa_plan(length, paa_num):
+    if length <= _PLAN_CACHE_MAX_LENGTH:
+        return _cached_paa_plan(length, paa_num)
+    return _build_paa_plan(length, paa_num)
+
+
+def _paa_rows(rows, paa_num):
+    """Fractional-boundary PAA of every row of a 2-D float array, one result row per row.
+
+    The arithmetic is that of jmotif-R ``_paa2`` and Java ``TSProcessor.paa``, done for all
+    rows at once: a point that straddles a segment edge is multiplied by its overlap, each
+    segment is summed left to right starting from 0.0 (``np.add.accumulate`` adds one element
+    at a time, where ``np.sum`` and ``np.mean`` add in pairs), and the sum is divided by the
+    points per segment. A segment mean near zero therefore has the same sign, and gets the
+    same symbol, as in the C++ and Java references. ``tests/test_fast_paths.py`` pins the
+    result, bit for bit, to the per-point loop that saxpy 2.2.0 ran.
+    """
+    n_rows, length = rows.shape
+    if length == paa_num:
+        return rows.copy()  # nothing is summed, so a -0.0 stays -0.0
+    paa_num = operator.index(paa_num)
+
+    # The per-point loop was plain Python arithmetic: NaN, Inf and subnormal values followed
+    # IEEE rules with no warning, whatever the caller's np.seterr.
+    with np.errstate(all="ignore"):
+        if length % paa_num == 0:
+            segments = rows.reshape(n_rows, paa_num, length // paa_num)
+        else:
+            idx, w_begin, w_end, pad = _paa_plan(length, paa_num)
+            segments = rows[:, idx]
+            # The begin weight first: a one-point segment (more segments than points) gets both.
+            segments[:, :, 0] *= w_begin
+            segments *= w_end
+            if pad is not None:
+                segments[:, pad] = 0.0
+
+        # "+ 0.0" is the loop's start value: it turns a segment of -0.0 values into +0.0
+        # and changes no other sum.
+        res = np.add.accumulate(segments, axis=2)[:, :, -1] + 0.0
+        res /= length / paa_num
+    return res
+
+
+def _paa2(ts, paa_num):
+    """Fractional-boundary PAA of one series (jmotif-R ``_paa2`` / Java ``TSProcessor.paa``).
+
+    One row through :func:`_paa_rows`, which explains the arithmetic.
+    """
+    ts = np.asarray(ts, dtype=float).ravel()
+    return _paa_rows(ts[None, :], paa_num)[0]
 
 
 def paa(series, paa_segment_size, sax_type="unidim"):

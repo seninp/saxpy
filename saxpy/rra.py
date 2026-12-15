@@ -116,8 +116,7 @@ def _span_znorm(series, start, end, target_len, znorm_threshold, cache):
     """z-normalized ``series[start:end]``, PAA-reduced first when ``target_len`` is shorter.
 
     RRA compares the same grammar spans many times (on the test series each
-    (span, target length) pair recurs 9-80 times), and the PAA reduction is a
-    sequential Python loop kept for bit-parity with R/Java. ``cache`` (a
+    (span, target length) pair recurs 9-80 times). ``cache`` (a
     :class:`_SpanCache`, or ``None``) stores the result so each one is computed
     once; the arithmetic is unchanged, so results are bit-identical with or
     without it.
