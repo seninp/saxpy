@@ -37,7 +37,7 @@ Install into a virtual environment:
     source ~/venvs/saxpy/bin/activate    # Windows: ~/venvs/saxpy\Scripts\activate
     python -m pip install -U pip
     pip install saxpy
-    python -c "import saxpy; print(saxpy.__version__)"    # 2.2.0
+    python -c "import saxpy; print(saxpy.__version__)"    # 2.3.0
 
 With [uv](https://docs.astral.sh/uv/), create and activate the venv the same way (or with
 `uv venv`), then run `uv pip install saxpy`; uv also refuses to install outside a virtual
@@ -314,7 +314,7 @@ seed, because ties are broken on the lowest index. Both searches, and RRA (§6.0
 best remaining nearest-neighbour distance is below `saxpy.DISCORD_TOLERANCE` (1e-9): every
 remaining window then has a repeat, exact or within rounding error. They can therefore return
 fewer discords than asked for, or none, and log one INFO line through `logging` when they stop
-there. jmotif-sax 2.1.0 (brute force and HOT-SAX) and jmotif-R 1.4.0 (to be released) use the
+there. jmotif-sax 2.1.0 (brute force and HOT-SAX) and jmotif-R 1.4.0 use the
 same tolerance.
 
 ### 5.0 Grammar inference with RePair
@@ -334,7 +334,7 @@ algorithm repeatedly replaces the most frequent digram with a new rule, taking i
 left to right: `a a a` becomes `R1 a`. When several digrams tie for the highest frequency,
 saxpy replaces first the one that occurs first in the string. Java GI 2.1.1 also substitutes
 left to right, and on inputs without ties its grammars equal saxpy's. Java GI 2.2.0 and jmotif-R
-1.4.0 (both to be released) break ties the same way. GI 2.1.1 and jmotif-R 1.3.3 and earlier
+1.4.0 break ties the same way. GI 2.1.1 and jmotif-R 1.3.3 and earlier
 break ties in hash-table order, so on tie-heavy inputs they can produce different rule ids and
 rule counts from the same SAX string; with those releases, treat `rule_id` as local to one
 implementation.
@@ -373,6 +373,10 @@ the search order or `random_state`. The signature:
     def find_discords_rra(series, win_size, paa_size=3, alphabet_size=3,
                           nr_strategy="none", znorm_threshold=0.01, num_discords=2,
                           random_state=0, span_cache_mb=256)
+
+With `nr_strategy="exact"` or `"mindist"`, RRA in 2.3.0 ends a rule occurrence at the first
+window of its last word, so short stretches at the series ends get no rule coverage and the
+search reports them as discords. Use `"none"`, the default, until the next release changes this.
 
 **Memory vs speed.** RRA compares the same grammar spans many times, so it caches each
 z-normalized span for the whole search. `span_cache_mb` caps that cache (default 256 MiB). The
@@ -462,8 +466,7 @@ port is planned. Use the [Java SAX library](https://github.com/jMotif/SAX) for E
 ## Cross-implementation alignment
 
 The lowest-level steps (z-normalization, PAA segment means, Gaussian breakpoints, symbol
-assignment) follow the same rules in saxpy 2.2.0, jmotif-sax 2.1.0 (Java) and jmotif-R 1.4.0
-(to be released):
+assignment) follow the same rules in saxpy 2.2.0, jmotif-sax 2.1.0 (Java) and jmotif-R 1.4.0:
 
   * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention; saxpy and Java compute it with the corrected two-pass formula `(sum(d²) - sum(d)² / n) / n`;
   * univariate z-normalization and PAA use left-to-right **sequential summation**, as jmotif-R (`_paa2`, `_znorm`) and Java (`TSProcessor.paa`, `TSProcessor.znorm`) do, rather than NumPy pairwise reductions, so a PAA segment mean near zero gets the same symbol in every implementation;
@@ -490,10 +493,10 @@ Higher layers can differ in detail. RePair may assign different rule ids or coun
 digram frequencies tie (§5.0). jmotif-R 1.3.3 substitutes RePair occurrences right to left,
 which can shift a variable-length RRA span by one index relative to saxpy and Java while
 overlapping the same HOT-SAX region, so the conformance tests check overlap rather than exact
-span boundaries. jmotif-R 1.4.0 (to be released) substitutes left to right (jmotif-R#54).
+span boundaries. jmotif-R 1.4.0 substitutes left to right (jmotif-R#54).
 jmotif-R 1.3.3 and GrammarViz 3.0.x RRA skip every interval that starts where an already
 compared interval starts, as saxpy 2.1.0 did, so their RRA discords can differ from saxpy's
-(§6.0). jmotif-R 1.4.0 (to be released) adopts the exclusion-zone rule and the same-length
+(§6.0). jmotif-R 1.4.0 adopts the exclusion-zone rule and the same-length
 candidate rule; GrammarViz plans both for a later release.
 
 SAX-VSM uses the same TF\*IDF weight in saxpy, jmotif-R (1.3.3 and 1.4.0) and Java
@@ -563,10 +566,9 @@ rows as real-world cost at that scale, not as a controlled scaling curve. Measur
 Ryzen 9 5950X (one core, Python 3.13, NumPy 2.5) with a standalone benchmark harness. The
 HOT-SAX timings include the blocked random-phase scan and the RRA timings the span cache, both
 new in 2.1.0 (see [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md)).
-The tables were measured on 2026-12-15 at 2.2.0 plus the performance changes listed in the
-CHANGELOG: one benchmark process at a time (each discord timing in a process of its own),
-pinned to one core with single-threaded BLAS, and each run started at a 1-minute load
-average below 2 (it was 0.4–1.6).
+The tables were measured on 2026-12-15 on the changes released as 2.3.0: one benchmark
+process at a time (each discord timing in a process of its own), pinned to one core with
+single-threaded BLAS, and each run started at a 1-minute load average below 2 (it was 0.4–1.6).
 
 ### Count distance calls, not seconds
 
@@ -650,8 +652,16 @@ search runs about 17–27 µs per distance, 3–5× slower. (The 6.6–8.8× in 
 
 ## What's new
 
+**2.3.0** (December 2026, [PyPI](https://pypi.org/project/saxpy/)): faster SAX conversion, with
+the results of 2.2.0.
+
+  * `sax_via_window` converts all windows together: 13–16× faster on the README's discord series, and SAX-VSM's `optimize_parameters` about 9× faster.
+  * `paa` and `ts_to_string` work on whole arrays; a call on a very small input takes up to about 40 µs longer.
+  * A new section compares saxpy's SAX conversion with sktime, tslearn, pyts and aeon.
+  * Use `nr_strategy="none"` (the default) with RRA; see the CHANGELOG's known issue.
+
 **2.2.0** (December 2026, [PyPI](https://pypi.org/project/saxpy/)): the low-level rules of
-jmotif-sax 2.1.0 and jmotif-R 1.4.0 (to be released), and stricter input checks.
+jmotif-sax 2.1.0 and jmotif-R 1.4.0, and stricter input checks.
 
   * NaN values are filled in by linear interpolation; `inf`, a series of NaN only and bad arguments raise an error.
   * Flat windows z-normalize to zeros; the alphabet cuts are the correctly rounded normal quantiles.

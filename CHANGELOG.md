@@ -5,6 +5,8 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+## [2.3.0] — 2026-12-15
+
 ### Performance
 - **`sax_via_window` converts all windows together** for the `sax_type` modes `"unidim"`,
   `"independent"` and `"energy"`: z-normalization, PAA and the letter lookup run on blocks of
@@ -50,6 +52,14 @@ All notable changes to saxpy are documented here. This project adheres to
   `k / a` itself. `norm.ppf` differs from the correctly rounded quantile of the double it is
   given in 79 cuts on x86-64 Linux and 66 on arm64 macOS, by at most 3 ulp on both, with the
   same two scipy versions. The comment in `saxpy/alphabet.py` says so now.
+
+### Known issue
+- **RRA with `nr_strategy="exact"` or `"mindist"` often misses the discord.** A rule occurrence
+  ends at the first window of its last word, not where that word's run ends, so short stretches
+  at the series ends get no rule coverage, and the search reports them. On a sample of 19 UCR
+  anomaly archive series, RRA with `"exact"` matched the exact discord in 4 and with `"none"` in
+  15. Use `"none"` (the default) with RRA. jmotif-gi 2.2.0 already ends an occurrence where the
+  run ends; saxpy and jmotif-R will follow in their next releases.
 
 ## [2.2.0] — 2026-12-06
 
