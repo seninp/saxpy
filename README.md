@@ -518,7 +518,7 @@ of saxpy against one of them can show other words for the same series. Each case
 versions named above the table.
 
 <!-- compare-libs:start -->
-_Generated 2026-12-15 14:36 UTC by `uv run --no-project --with . --with tslearn --with pyts --with aeon --with sktime --with stumpy --with mpmath python benchmarks/compare_sax_libs.py --update-readme` (saxpy 2.2.0 (afd1cfd), sktime 1.3.0, tslearn 0.11.0, pyts 0.14.2, aeon 1.7.0, stumpy 1.14.1, Python 3.13.14, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor)._
+_Generated 2026-12-15 15:19 UTC by `uv run --no-project --with . --with tslearn --with pyts --with aeon --with sktime --with stumpy --with mpmath python benchmarks/compare_sax_libs.py --update-readme` (saxpy 2.2.0 (dc2f065), sktime 1.3.0, tslearn 0.11.0, pyts 0.14.2, aeon 1.7.0, stumpy 1.14.1, Python 3.13.14, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor)._
 
 | | saxpy | sktime | tslearn | pyts | aeon |
 |---|---|---|---|---|---|
@@ -534,7 +534,7 @@ _Generated 2026-12-15 14:36 UTC by `uv run --no-project --with . --with tslearn 
 | Inverse transform | no | no | yes | no | yes |
 | SAX-VSM | yes | no | no | yes | no |
 | HOT-SAX and RRA discords | yes | no | no | no | no (it has the discord detectors MERLIN, MADRID, DAMP, STOMP and LeftSTAMPi) |
-| Time for 2,000 series of 128 points | 52–56 ms | 1491–1500 ms | 939–1122 ms | 2–3 ms | 4–6 ms |
+| Time for 2,000 series of 128 points | 52–56 ms | 1490–1494 ms | 940–1117 ms | 2–3 ms | 4 ms |
 
 The word rows call sktime `SAX`; tslearn `SymbolicAggregateApproximation` after `TimeSeriesScalerMeanVariance`; pyts `SymbolicAggregateApproximation(strategy="normal")` after `StandardScaler` and `PiecewiseAggregateApproximation`; aeon `SAX(znormalized=False)`. saxpy's brute-force and HOT-SAX discords on ecg0606 (window 100, three discords) are the three windows with the largest nearest-neighbour distance in stumpy's distance profiles under saxpy's exclusion zone (one window; stumpy's default is a quarter of one): the same positions, and distances equal to within 1e-6. Of the 2,200 sliding-window words of ecg0606 (window 100, PAA 4, alphabet 4), 1 differs in pyts (window 1707) and 1 differs in aeon (window 87).
 <!-- compare-libs:end -->
