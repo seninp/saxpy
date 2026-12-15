@@ -518,11 +518,13 @@ Each row is a **real, non-periodic signal** of that length (tiling or exact repe
 discord search pathological, so it is avoided), discretized with `win=100, paa=4, alphabet=4`,
 finding two discords with `random_state=0`. Each length is a different signal, so read the
 rows as real-world cost at that scale, not as a controlled scaling curve. Measured on an AMD
-Ryzen 9 5950X (one core, Python 3.12, NumPy 2.5) with a standalone benchmark harness. The
+Ryzen 9 5950X (one core, Python 3.13, NumPy 2.5) with a standalone benchmark harness. The
 HOT-SAX timings include the blocked random-phase scan and the RRA timings the span cache, both
 new in 2.1.0 (see [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md)).
-The tables were measured between the 2.1.0 and 2.2.0 releases, so the RRA rows include the
-exclusion-zone changes listed in the CHANGELOG.
+The tables were measured on 2026-12-15 at 2.2.0 plus the performance changes listed in the
+CHANGELOG: one benchmark process at a time (each discord timing in a process of its own),
+pinned to one core with single-threaded BLAS, and each run started at a 1-minute load
+average below 2 (it was 0.4–1.6).
 
 ### Count distance calls, not seconds
 
@@ -534,15 +536,15 @@ Python the cost of one distance depends far more on how it is computed than on t
 
 | how one distance is computed | search time per distance |
 |---|---:|
-| brute force: a whole row of distances in one vectorized NumPy call | ~0.05–0.1 µs |
+| brute force: a whole row of distances in one vectorized NumPy call | ~0.04–0.1 µs |
 | HOT-SAX: same-word neighbours one Python-level call each, the rest in growing blocks of one NumPy call | ~0.7–2 µs |
-| RRA: variable-length spans, one Python-level call each; each span z-normalized and PAA-reduced once, then cached | ~6–10 µs |
+| RRA: variable-length spans, one Python-level call each; each span z-normalized and PAA-reduced once, then cached | ~5–8 µs |
 
 That spread of up to about 200× per distance is larger than the differences between the
 algorithms at these sizes, so wall-clock time ranks implementation styles rather than
 algorithms. At n = 21,600, for example, RRA computes 0.12% of brute force's distances but takes
-about 20% of its search time (10.8 s vs 45.2 s). The per-distance figures and these ratios are
-rounded to one significant digit, because most cells below were measured on a loaded machine.
+about 20% of its search time (9.0 s vs 43.7 s). The per-distance figures and these ratios are
+rounded to one significant digit.
 Compare algorithms by distance calls; use wall-clock time to estimate how long a job takes in
 saxpy.
 
@@ -567,43 +569,42 @@ over the SAX word string, not the raw series.
 
 | n | dataset | SAX via window | RePair | brute-force search | HOT-SAX search | RRA search |
 |------:|------------|------:|------:|------:|------:|------:|
-| 2,299 | ecg0606 | 0.06 | 0.007 | 0.91 | 0.09 | 0.28 |
-| 5,400 | stdb_308 | 0.13 | 0.016 | 3.43 | 1.06 | 3.16 |
-| 21,600 | mitdbx_108 | 0.55 | 0.109 | 45.21 | 1.17 | 10.80 |
-| 35,040 | dutch_power | 0.88 | 0.195 | 149.66\* | 6.19\* | 32.44 |
-| | *prep, all four lengths* | | | *0.02–0.24* | *0.07–1.13* | *0.07–1.22* |
+| 2,299 | ecg0606 | 0.004 | 0.006 | 0.90 | 0.08 | 0.21 |
+| 5,400 | stdb_308 | 0.009 | 0.016 | 3.31 | 1.02 | 2.67 |
+| 21,600 | mitdbx_108 | 0.032 | 0.090 | 43.66 | 1.12 | 9.00 |
+| 35,040 | dutch_power | 0.052 | 0.168 | 108.39 | 5.00 | 28.37 |
+| | *prep, all four lengths* | | | *0.01–0.22* | *0.02–0.27* | *0.02–0.37* |
 
-The brute-force cells of the first three rows were measured again one process at a time, pinned
-to one core with single-threaded BLAS, with the 1-minute load average below 2. The other cells,
-and the `span_cache_mb=0` figures below, come from a run at a 1-minute load of 6–12. A rerun of
-the HOT-SAX and RRA cells, the mitdbx_108 SAX cell and the dutch_power brute-force cell, each
-started at a 1-minute load of 1.2–3.1, gave values 1–9% lower for the unmarked cells and 19–27%
-lower for the two marked ones (\*about 109 s and 5.0 s). The other SAX via window cells and the RePair cells were not run again.
+Every cell, and the `span_cache_mb=0` figures below, comes from the same session under the
+load rules above. The other cells varied by at most 4% between runs and brute force by up to
+16%: its three dutch_power runs took 108.6, 118.1 and 126.0 s (prep plus search).
 
 **Peak memory, MiB above baseline (`tracemalloc`):**
 
 | n | dataset | SAX via window | RePair | brute-force | HOT-SAX | RRA |
 |------:|------------|------:|------:|------:|------:|------:|
-| 2,299 | ecg0606 | 0.1 | 0.8 | 3.9 | 4.2 | 5.1 |
-| 5,400 | stdb_308 | 0.1 | 2.0 | 9.4 | 9.1 | 14.7 |
-| 21,600 | mitdbx_108 | 0.3 | 7.2 | 38.0 | 36.1 | 65.6 |
-| 35,040 | dutch_power | 0.6 | 11.3 | 62.2 | 58.7 | 113.1 |
+| 2,299 | ecg0606 | 1.4 | 0.8 | 3.9 | 4.2 | 5.9 |
+| 5,400 | stdb_308 | 1.4 | 2.0 | 9.4 | 9.1 | 15.7 |
+| 21,600 | mitdbx_108 | 1.7 | 7.2 | 38.0 | 36.1 | 66.6 |
+| 35,040 | dutch_power | 1.9 | 11.5 | 62.2 | 58.7 | 114.2 |
+
+SAX via window converts the windows in blocks of 32,768 values, and the arrays of one block
+add about 1.3 MiB to its peak at every length.
 
 For brute force and HOT-SAX the peak is the up-front table of z-normalized windows (about
 n × `win` floats, built once before the search), which is why the two are nearly equal. For RRA
 it is the cache of z-normalized spans, which fills during the search and holds one array per
 distinct (span, compared length) pair. It is capped by `span_cache_mb` (default 256 MiB, so
 none of these rows hits the cap). With `span_cache_mb=0` RRA keeps no cache: its peak is then
-1.1 MiB on ecg0606 and 2.4 MiB on stdb_308 (the two longer rows were not measured; under
-`tracemalloc` each run takes over 10 minutes), and its search runs about 30–50 µs per distance,
-4–7× slower. (The 6.6–8.8× in "What's new" compares 2.1.0 with 2.0.1.)
+1.9 MiB on ecg0606 and 3.4 MiB on stdb_308 (the two longer rows were not measured), and its
+search runs about 17–27 µs per distance, 3–5× slower. (The 6.6–8.8× in "What's new" compares 2.1.0 with 2.0.1.)
 
 **SAX-VSM (Cylinder-Bell-Funnel, 30 train / 900 test; wall-clock best of 3):**
 
 | operation | wall-clock | peak memory |
 |-----------|-----------:|------------:|
-| `train_tfidf` + `classification_accuracy` (all 900 test series) | 2.9 s | 1.4 MiB |
-| `optimize_parameters` (`max_iter=10`, leave-out CV) | 32.1 s | 1.6 MiB |
+| `train_tfidf` + `classification_accuracy` (all 900 test series) | 1.2 s | 1.5 MiB |
+| `optimize_parameters` (`max_iter=10`, leave-out CV) | 3.0 s | 1.8 MiB |
 
 ## What's new
 

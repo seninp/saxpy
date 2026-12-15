@@ -35,6 +35,9 @@ def _znorm_univariate(series, znorm_threshold):
     ``var = (sum(d**2) - sum(d)**2 / n) / n`` with ``d = x - mean``, clamped at 0. The
     ``sum(d)**2 / n`` term removes the rounding error of the mean, so a constant window
     at a large offset (1e13 and above) has SD 0 instead of rounding residue.
+
+    :func:`_znorm_rows` repeats this arithmetic for many windows at once; change the two
+    together (``tests/test_fast_paths.py`` compares their bits).
     """
     x = np.asarray(series, dtype=float).ravel()
     n = x.size
@@ -59,6 +62,41 @@ def _znorm_univariate(series, znorm_threshold):
         if not (sd >= znorm_threshold):
             return np.zeros(n, dtype=float)
         return d / sd
+
+
+def _znorm_rows(rows, znorm_threshold):
+    """Z-normalize every row of a 2-D float array with :func:`_znorm_univariate`'s arithmetic.
+
+    Row ``i`` of the result has the bits of ``_znorm_univariate(rows[i], znorm_threshold)``:
+    the mean and both sums of the standard deviation are accumulated left to right along
+    each row, and a row whose standard deviation is below the threshold, or NaN, becomes
+    zeros. It is a second copy of that arithmetic because one Python call per window was
+    most of the cost of ``sax_via_window``. ``znorm_threshold`` must be a ``float``, so that
+    it compares with the standard deviations as it does there, and is not checked: the
+    caller, :func:`saxpy.sax.sax_via_window`, has.
+    """
+    n = rows.shape[1]
+    # _znorm_univariate does the mean, the variance and the square root in Python floats,
+    # which never raise or warn. Under a caller's np.seterr the same holds here: those steps
+    # ignore every floating-point condition, and the other steps the three that it ignores.
+    with np.errstate(invalid="ignore", over="ignore", divide="ignore"):
+        row_sum = np.add.accumulate(rows, axis=1)[:, -1]
+        with np.errstate(all="ignore"):
+            mu = row_sum / n
+        d = rows - mu[:, None]
+        sq_sum = np.add.accumulate(d * d, axis=1)[:, -1]
+        d_sum = np.add.accumulate(d, axis=1)[:, -1]
+        with np.errstate(all="ignore"):
+            var = (sq_sum - d_sum * d_sum / n) / n
+            var[var < 0.0] = 0.0
+            sd = np.sqrt(var)
+
+        # Divide only the rows above the threshold: _znorm_univariate returns zeros for a flat
+        # window without dividing it, so a division there must not warn either.
+        keep = (sd >= znorm_threshold)[:, None]
+        np.divide(d, sd[:, None], out=d, where=keep)
+        d[~keep[:, 0]] = 0.0
+    return d
 
 
 def znorm(series, znorm_threshold=0.01):
