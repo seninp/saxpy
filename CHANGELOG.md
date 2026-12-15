@@ -54,12 +54,15 @@ All notable changes to saxpy are documented here. This project adheres to
   same two scipy versions. The comment in `saxpy/alphabet.py` says so now.
 
 ### Known issue
-- **RRA with `nr_strategy="exact"` or `"mindist"` often misses the discord.** A rule occurrence
-  ends at the first window of its last word, not where that word's run ends, so short stretches
-  at the series ends get no rule coverage, and the search reports them. On a sample of 19 UCR
-  anomaly archive series, RRA with `"exact"` matched the exact discord in 4 and with `"none"` in
-  15. Use `"none"` (the default) with RRA. jmotif-gi 2.2.0 already ends an occurrence where the
-  run ends; saxpy and jmotif-R will follow in their next releases.
+- **RRA with `nr_strategy="exact"` or `"mindist"` often misses the discord.** Under numerosity
+  reduction a SAX word stands for a run of windows, but a rule occurrence ends at the first
+  window of its last word, and a word that RePair leaves outside every rule covers nothing.
+  Short stretches at the series ends then get no rule coverage, and the search can report them
+  as discords. On ecg0606 and 18 UCR anomaly archive series, chosen before any run, RRA's top
+  discord with `"exact"` overlapped the exact discord in 4 of the 19 and with `"none"` in 15.
+  Use `"none"` (the default) with RRA. jmotif-gi 2.2.0 already ends an occurrence where the run
+  ends; saxpy and jmotif-R are to do the same in their next releases, and all three to drop
+  uncovered end stretches shorter than the window.
 
 ## [2.2.0] — 2026-12-06
 

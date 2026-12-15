@@ -374,9 +374,11 @@ the search order or `random_state`. The signature:
                           nr_strategy="none", znorm_threshold=0.01, num_discords=2,
                           random_state=0, span_cache_mb=256)
 
-With `nr_strategy="exact"` or `"mindist"`, RRA in 2.3.0 ends a rule occurrence at the first
-window of its last word, so short stretches at the series ends get no rule coverage and the
-search reports them as discords. Use `"none"`, the default, until the next release changes this.
+With `nr_strategy="exact"` or `"mindist"`, RRA in 2.3.0 can report a short stretch at the
+start or end of the series as a discord: under numerosity reduction a rule occurrence ends at
+the first window of its last word, and a word left outside every rule covers nothing, so such
+stretches get no rule coverage. Use `"none"`, the default, with RRA; see the CHANGELOG's known
+issue.
 
 **Memory vs speed.** RRA compares the same grammar spans many times, so it caches each
 z-normalized span for the whole search. `span_cache_mb` caps that cache (default 256 MiB). The
@@ -466,7 +468,7 @@ port is planned. Use the [Java SAX library](https://github.com/jMotif/SAX) for E
 ## Cross-implementation alignment
 
 The lowest-level steps (z-normalization, PAA segment means, Gaussian breakpoints, symbol
-assignment) follow the same rules in saxpy 2.2.0, jmotif-sax 2.1.0 (Java) and jmotif-R 1.4.0:
+assignment) follow the same rules in saxpy 2.2.0 and later, jmotif-sax 2.1.0 (Java) and jmotif-R 1.4.0:
 
   * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention; saxpy and Java compute it with the corrected two-pass formula `(sum(d²) - sum(d)² / n) / n`;
   * univariate z-normalization and PAA use left-to-right **sequential summation**, as jmotif-R (`_paa2`, `_znorm`) and Java (`TSProcessor.paa`, `TSProcessor.znorm`) do, rather than NumPy pairwise reductions, so a PAA segment mean near zero gets the same symbol in every implementation;
