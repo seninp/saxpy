@@ -1,5 +1,8 @@
 """Converts a normlized timeseries to SAX symbols."""
 
+import math
+import numbers
+import operator
 from collections import defaultdict
 
 import numpy as np
@@ -7,9 +10,13 @@ from sklearn.cluster import KMeans
 
 from saxpy.alphabet import cuts_for_asize
 from saxpy.impute import _impute
-from saxpy.paa import _check_sax_type, paa
-from saxpy.strfunc import idx2letter
-from saxpy.znorm import _check_znorm_threshold, znorm
+from saxpy.paa import _check_sax_type, _paa_rows, paa
+from saxpy.strfunc import _idx2letters, idx2letter
+from saxpy.znorm import _check_znorm_threshold, _znorm_rows, znorm
+
+# Values converted at a time by _row_words. Each temporary of the conversion is
+# this many doubles (256 KiB); larger blocks are no faster and use more memory.
+_BLOCK_VALUES = 1 << 15
 
 
 def _check_strategy(nr_strategy=None, sax_type="unidim"):
@@ -71,12 +78,92 @@ def ts_to_string(series, cuts):
     """
 
     series = np.array(series)
+    if series.ndim == 1 and series.size and series.dtype.kind in "biuf":
+        cut_values = np.asarray(cuts)
+        if (
+            cut_values.ndim == 1
+            and cut_values.dtype.kind == "f"
+            and (cut_values[1:] >= cut_values[:-1]).all()
+        ):
+            # One lookup for the whole series; each index is _symbol_index of its value.
+            return _idx2letters(np.searchsorted(cut_values, series, side="right") - 1)
+
+    # Any other input takes the per-value loop, with its results and its errors: an empty
+    # series (its cuts are never read), a column vector, objects in the series or the cuts,
+    # and cuts that are not a sorted 1-D array
+    # (for unsorted cuts, or a NaN among them, NumPy 1.x finds other positions when it
+    # searches for many values in one call).
     sax = list()
 
     for i in range(series.shape[0]):
         sax.append(idx2letter(_symbol_index(series[i], cuts)))
 
     return "".join(sax)
+
+
+def _is_int(value):
+    """True for a Python or NumPy integer; ``True`` and ``False`` are not integers here."""
+    return isinstance(value, numbers.Integral) and not isinstance(value, bool)
+
+
+def _row_words(rows, paa_size, cuts, znorm_threshold):
+    """Yield the SAX word of every ``rows[i]``, first one first.
+
+    ``rows[i]`` is one row of values or, in a 3-D array, several. A row's word is
+    ``ts_to_string(paa(znorm(row)))``, letter for letter: :func:`saxpy.znorm._znorm_rows` and
+    :func:`saxpy.paa._paa_rows` do the arithmetic of ``znorm`` and ``paa`` on many rows at
+    once. Several rows give their words joined. About ``_BLOCK_VALUES`` values are converted
+    at a time, so the memory used does not grow with the array. ``cuts`` are those of
+    ``cuts_for_asize``, ``paa_size`` is a Python int and ``znorm_threshold`` a ``float``.
+    """
+    length = rows.shape[-1]
+    rows_each = math.prod(rows.shape[1:-1])
+    block = max(1, _BLOCK_VALUES // (rows_each * length))
+    step = rows_each * paa_size
+    for start in range(0, len(rows), block):
+        zn = _znorm_rows(rows[start : start + block].reshape(-1, length), znorm_threshold)
+        paa_rep = _paa_rows(zn, paa_size)
+        text = _idx2letters(np.searchsorted(cuts, paa_rep, side="right") - 1)
+        for k in range(0, len(text), step):
+            yield text[k : k + step]
+
+
+def _all_window_words(series, win_size, paa_size, cuts, znorm_threshold, sax_type):
+    """An iterator over the word of every window, first window first, or ``None``.
+
+    The words are those of the per-window code of :func:`sax_via_window`, computed for all
+    windows together: ``"unidim"`` converts the windows of a 1-D series, ``"independent"``
+    the windows of every dimension, joining their words, and ``"energy"`` converts each time
+    point (its values across the dimensions) once and joins the words of the points in a
+    window. ``None`` means the per-window code must do the work and raise its errors:
+    ``"repeat"``, a 2-D series in ``"unidim"``, a series without dimensions, sizes that are
+    not integers or do not fit, and a threshold that is not a float (``np.float32``, an int,
+    a subclass), which compares with a standard deviation under that type's own rules.
+    :func:`sax_via_window` has already raised for a PAA size above the window and for a 1-D
+    series in the multi-dimensional modes.
+    """
+    if not (
+        _is_int(win_size)
+        and _is_int(paa_size)
+        and type(znorm_threshold) in (float, np.float64)
+        and 1 <= win_size <= series.shape[0]
+        and paa_size >= 1
+    ):
+        return None
+    # Python ints: NumPy's narrow integers (np.int8, np.int16) overflow in the arithmetic below.
+    win_size, paa_size = operator.index(win_size), operator.index(paa_size)
+
+    if (sax_type == "unidim" and series.ndim == 1) or (
+        sax_type == "independent" and series.shape[1]
+    ):
+        # windows[i] is window i of a 1-D series, or window i of every dimension in turn
+        windows = np.lib.stride_tricks.sliding_window_view(series, win_size, axis=0)
+        return _row_words(windows, paa_size, cuts, znorm_threshold)
+    if sax_type == "energy" and paa_size <= series.shape[1]:
+        # a time point has one word, whichever window it is in
+        points = list(_row_words(series, paa_size, cuts, znorm_threshold))
+        return ("".join(points[i : i + win_size]) for i in range(len(points) - win_size + 1))
+    return None
 
 
 def is_mindist_zero(a, b):
@@ -259,13 +346,20 @@ def sax_via_window(
             sax[curr_word].append(i)
 
     else:
+        # All windows are converted together where they can be; the words are those of the
+        # per-window code below, which handles every other input and raises its errors.
+        fast_words = _all_window_words(series, win_size, paa_size, cuts, znorm_threshold, sax_type)
+
         # Sliding window across time dimension.
         prev_word = ""
         for i in range(series.shape[0] - win_size + 1):
             # Subsection starting at this index.
             sub_section = series[i : i + win_size]
 
-            if sax_type == "energy":
+            if fast_words is not None:
+                curr_word = next(fast_words)
+
+            elif sax_type == "energy":
                 curr_word = ""
                 for energy_dist in sub_section:
                     # Normalize energy distribution.
