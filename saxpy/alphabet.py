@@ -9,8 +9,11 @@ _MAX_ALPHABET_SIZE = 20
 
 # The Gaussian breakpoints Phi^-1(k / a), k = 1 .. a - 1, each the double nearest to the exact
 # quantile (correctly rounded). scripts/correct_cuts.py computes them with mpmath at 60 digits
-# and prints this table; tests/test_cuts.py pins the bits. scipy's norm.ppf, used before,
-# differs from 116 of these 190 by up to 7 ulp.
+# and prints this table; tests/test_cuts.py pins the bits. saxpy 2.1.0 computed them as scipy's
+# norm.ppf(k / a), which differs from 116 of these 190 on x86-64 Linux and from 108 on arm64
+# macOS, by up to 7 ulp (scipy 1.15.3 and 1.17.1). Most of that is not scipy's: for 101 of the
+# 190, k / a rounded to a double has another correctly rounded quantile than k / a itself,
+# whatever computes it and on any platform.
 _CUTS = {
     2: (0.0,),
     3: (-0.4307272992954575, 0.4307272992954575),

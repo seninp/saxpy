@@ -33,6 +33,7 @@ import contextlib
 import inspect
 import json
 import platform
+import re
 import subprocess
 import time
 import tracemalloc
@@ -242,6 +243,15 @@ def environment() -> dict:
         sha = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
         ).stdout.strip()
+        # a run on uncommitted changes must not pass for a run on the commit
+        changed = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        if changed:
+            sha += ", with uncommitted changes"
     except (OSError, subprocess.CalledProcessError):
         sha = "unknown"
     cpu = platform.processor() or platform.machine()
@@ -257,6 +267,17 @@ def environment() -> dict:
         "saxpy": saxpy.__version__,
         "git": sha,
     }
+
+
+def replace_block(start: str, end: str, text: str) -> Path:
+    """Replace the one block between the ``start`` and ``end`` markers in README.md."""
+    readme = Path(__file__).resolve().parent.parent / "README.md"
+    content = readme.read_text()
+    pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.S)
+    if len(pattern.findall(content)) != 1:
+        raise SystemExit(f"README.md must contain exactly one {start} ... {end} block")
+    readme.write_text(pattern.sub(lambda _: f"{start}\n{text}\n{end}", content))
+    return readme
 
 
 def fmt_n(x: int) -> str:
