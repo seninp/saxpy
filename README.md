@@ -37,7 +37,7 @@ Install into a virtual environment:
     source ~/venvs/saxpy/bin/activate    # Windows: ~/venvs/saxpy\Scripts\activate
     python -m pip install -U pip
     pip install saxpy
-    python -c "import saxpy; print(saxpy.__version__)"    # 2.2.0
+    python -c "import saxpy; print(saxpy.__version__)"    # 2.3.0
 
 With [uv](https://docs.astral.sh/uv/), create and activate the venv the same way (or with
 `uv venv`), then run `uv pip install saxpy`; uv also refuses to install outside a virtual
@@ -314,7 +314,7 @@ seed, because ties are broken on the lowest index. Both searches, and RRA (§6.0
 best remaining nearest-neighbour distance is below `saxpy.DISCORD_TOLERANCE` (1e-9): every
 remaining window then has a repeat, exact or within rounding error. They can therefore return
 fewer discords than asked for, or none, and log one INFO line through `logging` when they stop
-there. jmotif-sax 2.1.0 (brute force and HOT-SAX) and jmotif-R 1.4.0 (to be released) use the
+there. jmotif-sax 2.1.0 (brute force and HOT-SAX) and jmotif-R 1.4.0 use the
 same tolerance.
 
 ### 5.0 Grammar inference with RePair
@@ -334,7 +334,7 @@ algorithm repeatedly replaces the most frequent digram with a new rule, taking i
 left to right: `a a a` becomes `R1 a`. When several digrams tie for the highest frequency,
 saxpy replaces first the one that occurs first in the string. Java GI 2.1.1 also substitutes
 left to right, and on inputs without ties its grammars equal saxpy's. Java GI 2.2.0 and jmotif-R
-1.4.0 (both to be released) break ties the same way. GI 2.1.1 and jmotif-R 1.3.3 and earlier
+1.4.0 break ties the same way. GI 2.1.1 and jmotif-R 1.3.3 and earlier
 break ties in hash-table order, so on tie-heavy inputs they can produce different rule ids and
 rule counts from the same SAX string; with those releases, treat `rule_id` as local to one
 implementation.
@@ -374,6 +374,12 @@ the search order or `random_state`. The signature:
                           nr_strategy="none", znorm_threshold=0.01, num_discords=2,
                           random_state=0, span_cache_mb=256)
 
+With `nr_strategy="exact"` or `"mindist"`, RRA in 2.3.0 can report a short stretch at the
+start or end of the series as a discord: under numerosity reduction a rule occurrence ends at
+the first window of its last word, and a word left outside every rule covers nothing, so such
+stretches get no rule coverage. Use `"none"`, the default, with RRA; see the CHANGELOG's known
+issue.
+
 **Memory vs speed.** RRA compares the same grammar spans many times, so it caches each
 z-normalized span for the whole search. `span_cache_mb` caps that cache (default 256 MiB). The
 cap is a ceiling, not an allocation: the cache grows only to what the search needs, about
@@ -385,15 +391,15 @@ for every setting; only time and memory change.
 checks that each budget finds the same discords:
 
 <!-- span-budget:start -->
-_Generated 2026-12-04 10:47 UTC by `uv run python benchmarks/span_budget.py --data-dir <GI test-data> --update-readme` (saxpy 2.1.0 (7ac831d), Python 3.12.13, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor; win=100, paa=4, alphabet=4, 2 discords, random_state=0, best of 3)._
+_Generated 2026-12-15 16:51 UTC by `uv run python benchmarks/span_budget.py --data-dir <GI test-data> --update-readme` (saxpy 2.3.0 (001f075), Python 3.12.13, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor; win=100, paa=4, alphabet=4, 2 discords, random_state=0, best of 3)._
 
 | `span_cache_mb` | stdb_308 search | dutch_power search |
 |---|---:|---:|
-| 0 (off) | 17.2 s | 176.7 s |
-| 8 | 4.8 s | 173.5 s |
-| 16 | 2.1 s | 170.3 s |
-| 64 | 2.1 s | 41.3 s |
-| 256 (default) | 2.1 s | 24.4 s |
+| 0 (off) | 12.0 s | 96.0 s |
+| 8 | 4.2 s | 92.2 s |
+| 16 | 2.8 s | 87.2 s |
+| 64 | 2.8 s | 64.9 s |
+| 256 (default) | 2.8 s | 29.3 s |
 <!-- span-budget:end -->
 
 The speedup appears once the budget covers about half of the search's working set, so the
@@ -462,8 +468,7 @@ port is planned. Use the [Java SAX library](https://github.com/jMotif/SAX) for E
 ## Cross-implementation alignment
 
 The lowest-level steps (z-normalization, PAA segment means, Gaussian breakpoints, symbol
-assignment) follow the same rules in saxpy 2.2.0, jmotif-sax 2.1.0 (Java) and jmotif-R 1.4.0
-(to be released):
+assignment) follow the same rules in saxpy 2.2.0 and later, jmotif-sax 2.1.0 (Java) and jmotif-R 1.4.0:
 
   * z-normalization uses the **population** standard deviation (divide by `n`), the Matrix Profile / MASS convention; saxpy and Java compute it with the corrected two-pass formula `(sum(d²) - sum(d)² / n) / n`;
   * univariate z-normalization and PAA use left-to-right **sequential summation**, as jmotif-R (`_paa2`, `_znorm`) and Java (`TSProcessor.paa`, `TSProcessor.znorm`) do, rather than NumPy pairwise reductions, so a PAA segment mean near zero gets the same symbol in every implementation;
@@ -490,10 +495,10 @@ Higher layers can differ in detail. RePair may assign different rule ids or coun
 digram frequencies tie (§5.0). jmotif-R 1.3.3 substitutes RePair occurrences right to left,
 which can shift a variable-length RRA span by one index relative to saxpy and Java while
 overlapping the same HOT-SAX region, so the conformance tests check overlap rather than exact
-span boundaries. jmotif-R 1.4.0 (to be released) substitutes left to right (jmotif-R#54).
+span boundaries. jmotif-R 1.4.0 substitutes left to right (jmotif-R#54).
 jmotif-R 1.3.3 and GrammarViz 3.0.x RRA skip every interval that starts where an already
 compared interval starts, as saxpy 2.1.0 did, so their RRA discords can differ from saxpy's
-(§6.0). jmotif-R 1.4.0 (to be released) adopts the exclusion-zone rule and the same-length
+(§6.0). jmotif-R 1.4.0 adopts the exclusion-zone rule and the same-length
 candidate rule; GrammarViz plans both for a later release.
 
 SAX-VSM uses the same TF\*IDF weight in saxpy, jmotif-R (1.3.3 and 1.4.0) and Java
@@ -518,7 +523,7 @@ of saxpy against one of them can show other words for the same series. Each case
 versions named above the table.
 
 <!-- compare-libs:start -->
-_Generated 2026-12-15 15:19 UTC by `uv run --no-project --with . --with tslearn --with pyts --with aeon --with sktime --with stumpy --with mpmath python benchmarks/compare_sax_libs.py --update-readme` (saxpy 2.2.0 (dc2f065), sktime 1.3.0, tslearn 0.11.0, pyts 0.14.2, aeon 1.7.0, stumpy 1.14.1, Python 3.13.14, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor)._
+_Generated 2026-12-15 17:03 UTC by `uv run --no-project --with . --with tslearn --with pyts --with aeon --with sktime --with stumpy --with mpmath python benchmarks/compare_sax_libs.py --update-readme` (saxpy 2.3.0 (e362d13), sktime 1.3.0, tslearn 0.11.0, pyts 0.14.2, aeon 1.7.0, stumpy 1.14.1, Python 3.12.13, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor)._
 
 | | saxpy | sktime | tslearn | pyts | aeon |
 |---|---|---|---|---|---|
@@ -534,7 +539,7 @@ _Generated 2026-12-15 15:19 UTC by `uv run --no-project --with . --with tslearn 
 | Inverse transform | no | no | yes | no | yes |
 | SAX-VSM | yes | no | no | yes | no |
 | HOT-SAX and RRA discords | yes | no | no | no | no (it has the discord detectors MERLIN, MADRID, DAMP, STOMP and LeftSTAMPi) |
-| Time for 2,000 series of 128 points | 52–56 ms | 1490–1494 ms | 940–1117 ms | 2–3 ms | 4 ms |
+| Time for 2,000 series of 128 points | 52–55 ms | 1455–1468 ms | 971–1142 ms | 2–3 ms | 4–6 ms |
 
 The word rows call sktime `SAX`; tslearn `SymbolicAggregateApproximation` after `TimeSeriesScalerMeanVariance`; pyts `SymbolicAggregateApproximation(strategy="normal")` after `StandardScaler` and `PiecewiseAggregateApproximation`; aeon `SAX(znormalized=False)`. saxpy's brute-force and HOT-SAX discords on ecg0606 (window 100, three discords) are the three windows with the largest nearest-neighbour distance in stumpy's distance profiles under saxpy's exclusion zone (one window; stumpy's default is a quarter of one): the same positions, and distances equal to within 1e-6. Of the 2,200 sliding-window words of ecg0606 (window 100, PAA 4, alphabet 4), 1 differs in pyts (window 1707) and 1 differs in aeon (window 87).
 <!-- compare-libs:end -->
@@ -563,10 +568,9 @@ rows as real-world cost at that scale, not as a controlled scaling curve. Measur
 Ryzen 9 5950X (one core, Python 3.13, NumPy 2.5) with a standalone benchmark harness. The
 HOT-SAX timings include the blocked random-phase scan and the RRA timings the span cache, both
 new in 2.1.0 (see [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md)).
-The tables were measured on 2026-12-15 at 2.2.0 plus the performance changes listed in the
-CHANGELOG: one benchmark process at a time (each discord timing in a process of its own),
-pinned to one core with single-threaded BLAS, and each run started at a 1-minute load
-average below 2 (it was 0.4–1.6).
+The tables were measured on 2026-12-15 on the changes released as 2.3.0: one benchmark
+process at a time (each discord timing in a process of its own), pinned to one core with
+single-threaded BLAS, and each run started at a 1-minute load average below 2 (it was 0.4–1.6).
 
 ### Count distance calls, not seconds
 
@@ -650,8 +654,16 @@ search runs about 17–27 µs per distance, 3–5× slower. (The 6.6–8.8× in 
 
 ## What's new
 
+**2.3.0** (December 2026, [PyPI](https://pypi.org/project/saxpy/)): faster SAX conversion, with
+the results of 2.2.0.
+
+  * `sax_via_window` converts all windows together: 13–16× faster on the README's discord series, and SAX-VSM's `optimize_parameters` about 9× faster.
+  * `paa` and `ts_to_string` work on whole arrays; a call on a very small input takes up to about 40 µs longer.
+  * A new section compares saxpy's SAX conversion with sktime, tslearn, pyts and aeon.
+  * Use `nr_strategy="none"` (the default) with RRA; see the CHANGELOG's known issue.
+
 **2.2.0** (December 2026, [PyPI](https://pypi.org/project/saxpy/)): the low-level rules of
-jmotif-sax 2.1.0 and jmotif-R 1.4.0 (to be released), and stricter input checks.
+jmotif-sax 2.1.0 and jmotif-R 1.4.0, and stricter input checks.
 
   * NaN values are filled in by linear interpolation; `inf`, a series of NaN only and bad arguments raise an error.
   * Flat windows z-normalize to zeros; the alphabet cuts are the correctly rounded normal quantiles.
