@@ -5,6 +5,24 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Performance
+- **SAX-VSM classification computes each class's norm once per test set,** not once per test
+  series: `train_tfidf` with `classification_accuracy` on Cylinder-Bell-Funnel (30 train, 900
+  test, window 60, PAA 8, alphabet 6) takes 0.18 s where it took 1.25 s on an AMD Ryzen 9
+  5950X. The results are those of 2.3.0, bit for bit; inputs that saxpy does not produce
+  itself (weights that are not `float` or `np.float64` or are near the ends of the double range,
+  words that are not `str`, counts that are not `int`, `classes` that is not a list) take the
+  2.3.0 code.
+- **`cv_error` converts each training series to its word bag once per call** instead of once per
+  fold, and computes the class norms once per fold: leave-one-out `cv_error` on CBF is 4.0×
+  faster, 5-fold 3.8×, and `optimize_parameters` (`max_iter=10`) 2.3× (1.33 s where it took
+  3.10 s), with the same evaluations and the same result.
+
+### Other
+- `classify_series`, `classification_accuracy` and `cv_error` no longer call
+  `saxpy.saxvsm.cosine_distance`, so replacing that function does not affect them, and
+  `saxpy.saxvsm_optimize` no longer imports `cosine_distance` or `manyseries_to_wordbag`.
+
 ## [2.3.0] — 2026-12-15
 
 ### Performance
