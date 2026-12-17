@@ -188,11 +188,12 @@ def _walk(seed, n=300):
 
 
 def _record_search(monkeypatch):
-    """Record the candidate intervals of the first search and every span pair compared."""
+    """Record the candidate intervals of the first search and every span pair whose distance
+    is computed, including the pairs of a block past the point where the scan stops."""
     import saxpy.rra as rra
 
     seen = {"intervals": None, "pairs": []}
-    find, dist = rra._find_best_rra_discord, rra._normalized_distance
+    find, dist, block = rra._find_best_rra_discord, rra._normalized_distance, rra._block_distances
 
     def find_rec(series, win_size, grammar, indexes, intervals, *args, **kwargs):
         if seen["intervals"] is None:
@@ -203,8 +204,13 @@ def _record_search(monkeypatch):
         seen["pairs"].append((start1, end1, start2, end2))
         return dist(start1, end1, start2, end2, *args, **kwargs)
 
+    def block_rec(series, c_start, c_end, c_znorm, spans, *args):
+        seen["pairs"].extend((c_start, c_end, s, e) for s, e in spans)
+        return block(series, c_start, c_end, c_znorm, spans, *args)
+
     monkeypatch.setattr(rra, "_find_best_rra_discord", find_rec)
     monkeypatch.setattr(rra, "_normalized_distance", dist_rec)
+    monkeypatch.setattr(rra, "_block_distances", block_rec)
     return seen
 
 
