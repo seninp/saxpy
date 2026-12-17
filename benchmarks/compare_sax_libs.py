@@ -167,7 +167,9 @@ def load() -> dict:
                 "sktime": named(sktime.classification.dictionary_based, "saxvsm"),
                 "tslearn": False,  # no classifier over SAX words
                 "pyts": hasattr(pyts.classification, "SAXVSM"),
-                "aeon": False,  # its dictionary classifiers: BOSS, TDE, WEASEL, MUSE, MrSQM, REDCOMETS, MrSEQL
+                # aeon's dictionary classifiers (BOSS, TDE, WEASEL, MUSE, MrSQM, REDCOMETS,
+                # MrSEQL) include no SAX-VSM
+                "aeon": False,
             },
         },
     }
@@ -323,7 +325,8 @@ def block(lib: dict, command: str) -> str:
         return f"| {label} | {saxpy_cell} | " + " | ".join(str(cells[n]) for n in LIBS) + " |"
 
     env = environment()
-    versions = ", ".join(f"{name} {version(name)}" for name in (*LIBS, "stumpy"))
+    # scipy supplies the other libraries' breakpoints (norm.ppf) and sktime's z-normalization
+    versions = ", ".join(f"{name} {version(name)}" for name in (*LIBS, "stumpy", "scipy"))
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     return "\n".join(
         [
@@ -358,7 +361,8 @@ def block(lib: dict, command: str) -> str:
                 "HOT-SAX and RRA discords",
                 {
                     **dict.fromkeys(LIBS, "no"),
-                    "aeon": "no (it has the discord detectors MERLIN, MADRID, DAMP, STOMP and LeftSTAMPi)",
+                    "aeon": "no (it has the discord detectors "
+                    "MERLIN, MADRID, DAMP, STOMP and LeftSTAMPi)",
                 },
                 "yes",
             ),
