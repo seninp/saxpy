@@ -46,6 +46,9 @@ All notable changes to saxpy are documented here. This project adheres to
 - **Repository:** `benchmarks/discord_bench.py` takes RRA's distance count from
   `_find_best_rra_discord`, which now returns it, since most distances no longer go through
   `_normalized_distance`.
+- **Docs:** a README section reports discord discovery on the UCR Time Series Anomaly Archive
+  by RRA, HOT-SAX, three one-line detectors and aeon's MERLIN and MADRID, one answer a series;
+  `benchmarks/ucr_anomaly.py` runs the benchmark and generates its table.
 
 ## [2.3.0] — 2026-12-15
 
