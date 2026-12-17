@@ -234,6 +234,22 @@ def test_edge_inputs_equal_the_per_class_code(tfidf, test_bag):
             {"a": 2},
             id="norm product overflows before a sum of squares",
         ),
+        pytest.param(
+            {
+                "vectors": {"a": [f32(1.0), f32(1e30)], "b": [f32(1e-30), f32(1.0)]},
+                "classes": ["x", "y"],
+            },
+            {"a": 1},
+            id="float32 overflow after an underflow",
+        ),
+        pytest.param(
+            {
+                "vectors": {"aaa": [1.0, f64(1e-155)], "bbb": [Decimal("0.5"), 1.0]},
+                "classes": ["x", "y"],
+            },
+            {"aaa": 1},
+            id="Decimal after a square that underflows near the bound",
+        ),
     ],
 )
 @pytest.mark.parametrize("mode", ["raise", "warn"])
@@ -304,6 +320,7 @@ def test_timedelta_labels_of_different_units_take_the_per_class_code():
     }
     assert_same(tfidf, None)
     assert_same(tfidf, {"aaa": 1})
+    assert_same({**tfidf, "classes": [(c,) for c in tfidf["classes"]]}, {"aaa": 1})
 
 
 def test_merged_bags_keep_the_order_of_first_appearance(cbf):
@@ -467,6 +484,110 @@ def test_cv_error_converts_each_row_once_and_sums_once_per_fold(cbf_matrix, monk
     assert len(bags) == len(data)
     assert len(sums) == (len(data) if nfolds is None else nfolds)
     assert all(s is not None for s in sums)  # the fast path ran in every fold
+
+
+def first_conversions_2_3_0(n, labels, nfolds):
+    """Row indices in the order 2.3.0's fold loop first converts them."""
+    classes = list(dict.fromkeys(labels.tolist()))
+    first = {}
+    for test_idx in opt._make_folds(n, nfolds, 0):
+        train_idx = np.flatnonzero(~np.isin(np.arange(n), test_idx))
+        for cls in classes:
+            for r in train_idx[labels[train_idx] == cls]:
+                first.setdefault(int(r))
+        for i in test_idx:
+            first.setdefault(int(i))
+    return list(first)
+
+
+@pytest.mark.parametrize("nfolds", [None, 5])
+def test_cv_error_converts_rows_in_the_order_of_2_3_0(cbf_matrix, monkeypatch, nfolds):
+    """Each call converts each row once, where 2.3.0 first converted it, so an error in a row
+    is raised at the same point; a second call converts every row again."""
+    data, labels = cbf_matrix
+    index = {row.tobytes(): i for i, row in enumerate(data)}
+    seen = []
+
+    def recording(series, *args):
+        seen.append(index[np.asarray(series).tobytes()])
+        return series_to_wordbag(series, *args)
+
+    monkeypatch.setattr(opt, "series_to_wordbag", recording)
+    cv_error(data, labels, (60, 8, 6), nfolds=nfolds)
+    cv_error(data, labels, (60, 8, 6), nfolds=nfolds)
+    once = first_conversions_2_3_0(len(data), labels, nfolds)
+    assert seen == once + once
+
+
+@pytest.mark.parametrize("nfolds", [None, 3])
+def test_cv_error_warns_once_per_row(nfolds):
+    """The documented difference from 2.3.0: a floating-point warning from a conversion comes
+    once per row per call, not once per fold that uses the row."""
+    data = np.random.default_rng(0).standard_normal((9, 40)) * 1e-160  # d * d underflows
+    labels = np.array([0, 1, 2] * 3)
+    with np.errstate(all="warn"), warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        cv_error(data, labels, (10, 4, 3), nfolds=nfolds)
+    underflows = [w for w in caught if "underflow" in str(w.message)]
+    assert len(underflows) == len(data), [str(w.message) for w in caught]
+
+
+# Subclasses that change what the per-class code reads; the exact type checks must send them there.
+class NoContainsList(list):
+    def __contains__(self, x):
+        return False
+
+
+class NoContainsDict(dict):
+    def __contains__(self, x):
+        return False
+
+
+class FirstItem(dict):
+    def items(self):
+        return list(super().items())[:1]
+
+
+class Rotated(list):
+    def __getitem__(self, i):
+        return list.__getitem__(self, (i + 1) % len(self))
+
+
+class NoVectors(dict):
+    """Raises the TypeError that _class_sums catches."""
+
+    def __getitem__(self, k):
+        if k == "vectors":
+            raise TypeError("vectors read")
+        return super().__getitem__(k)
+
+
+@pytest.mark.parametrize(
+    "tfidf,test_bag",
+    [
+        pytest.param(
+            base_with(classes=NoContainsList(BASE_CLASSES)),
+            {"aa": 2, "cc": 1},
+            id="list subclass classes",
+        ),
+        pytest.param(
+            base_with(vectors=FirstItem(BASE_VECTORS)),
+            {"aa": 2, "cc": 1, "dd": 1},
+            id="dict subclass vectors",
+        ),
+        pytest.param(
+            base_with(vectors={k: Rotated(v) for k, v in BASE_VECTORS.items()}),
+            {"aa": 2, "cc": 1},
+            id="list subclass weights",
+        ),
+        pytest.param(BASE, NoContainsDict({"aa": 2, "cc": 1}), id="dict subclass bag"),
+        pytest.param(NoVectors({"classes": []}), {"aa": 1}, id="TypeError reading vectors"),
+    ],
+)
+def test_subclasses_and_odd_containers_take_the_per_class_code(tfidf, test_bag):
+    """The fast path checks exact types, so a subclass that changes membership, items or
+    indexing gets the per-class code and its result."""
+    assert_same(tfidf, test_bag)
 
 
 def test_cv_error_with_labels_that_compare_equal_across_types(cbf_matrix):

@@ -14,9 +14,10 @@ training rows and classifies the held-out rows, mirroring the R README recipe
 (the canonical Python-side reference). Each series is converted to its word bag
 once per call and the fold's class bags are merged from those with the merge of
 :func:`saxpy.saxvsm.manyseries_to_wordbag`, so the bags, the TF-IDF and the
-errors are those of converting every row in every fold. saxpy recomputes the
-TF-IDF and the norms per fold; Java's optimization subtracts held-out words
-instead.
+exceptions are those of converting every row in every fold; a floating-point
+warning from a conversion is issued once per row, not once per fold that uses
+the row. saxpy recomputes the TF-IDF and the norms per fold; Java's optimization
+subtracts held-out words instead.
 
 All TF-IDF and cosine machinery is reused from :mod:`saxpy.saxvsm`; this module
 adds only the CV objective and the optimizer wiring.
