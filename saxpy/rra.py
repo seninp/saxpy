@@ -17,6 +17,8 @@ The entry point is :func:`find_discords_rra`. It is the variable-length
 counterpart to :func:`saxpy.hotsax.find_discords_hotsax`.
 """
 
+import random
+import sys
 from dataclasses import dataclass
 
 import numpy as np
@@ -111,6 +113,11 @@ class _SpanCache:
             self.spans[key] = z
             self.used += size
 
+    def add(self, key, z):
+        """Store ``z`` as :func:`_span_znorm` does after a miss: only if ``key`` is absent."""
+        if key not in self.spans:
+            self.put(key, z)
+
 
 def _span_znorm(series, start, end, target_len, znorm_threshold, cache):
     """z-normalized ``series[start:end]``, PAA-reduced first when ``target_len`` is shorter.
@@ -180,6 +187,149 @@ def _normalized_distance(
     return float(euclidean(za, zb) / count)
 
 
+def _block_distances(series, c_start, c_end, c_znorm, spans, znorm_threshold, cache):
+    """``_normalized_distance(c_start, c_end, s, e, ...)`` for every ``(s, e)`` in ``spans``.
+
+    Returns ``(distances, lookups)``. ``distances`` are Python floats with the bits of those
+    calls. ``lookups[i]`` holds the ``(key, span)`` entries that call ``i`` looks up in
+    ``cache``, in its order: ``(c_start, c_end, m)`` when ``m`` is shorter than
+    ``c_end - c_start``, then ``(s, e, m)``. Each pair is compared at
+    ``m = min(c_end - c_start, e - s)`` points, through the same :func:`_span_znorm`
+    arithmetic, and the rows of the block are padded with zeros to the longest ``m``: a padded
+    column adds ``0.0`` to a sum of squares, which leaves it unchanged, so every row is still
+    summed left to right (``np.add.accumulate``), then square-rooted and divided by its ``m``.
+
+    The block only reads ``cache``: a span it lacks is computed for this block alone, and
+    :func:`_distances_in_blocks` stores it when its pair's distance is read.
+    """
+    c_len = c_end - c_start
+    get = cache.get if cache is not None else {}.get
+    computed = {}  # spans this block computes; they enter the cache only when read
+
+    def lookup(key):
+        z = get(key)
+        if z is None:
+            z = computed.get(key)
+        if z is None:
+            z = computed[key] = _span_znorm(series, *key, znorm_threshold, None)
+        return z
+
+    ms = [min(c_len, e - s) for s, e in spans]
+    zb, za, lookups = [], [], []
+    for (s, e), m in zip(spans, ms, strict=True):
+        key = (s, e, m)
+        z = lookup(key)
+        zb.append(z)
+        if m < c_len:  # c is PAA-reduced to the shorter length
+            ref = (c_start, c_end, m)
+            r = lookup(ref)
+            za.append(r)
+            lookups.append(((ref, r), (key, z)))
+        else:
+            za.append(c_znorm)
+            lookups.append(((key, z),))
+    width = max(ms)
+    d = np.zeros((len(ms), width))
+    # boolean-mask assignment fills in C order, so row i gets the ms[i] values of pair i
+    d[np.arange(width) < np.array(ms)[:, None]] = np.subtract(
+        np.concatenate(za), np.concatenate(zb)
+    )
+    d *= d
+    dists = (np.sqrt(np.add.accumulate(d, axis=1)[:, -1]) / np.array(ms)).tolist()
+    return dists, lookups
+
+
+# The random-order scan computes its distances in blocks of 16, 32, ... up to 512 pairs, and
+# at most _BLOCK_VALUES compared points per block (8 MiB per array). Small first blocks compute
+# few spans past the point where the scan stops; on the README's series, blocks of up to 4096
+# were no faster.
+_FIRST_BLOCK = 16
+_MAX_BLOCK = 512
+_BLOCK_VALUES = 1 << 20
+
+
+def _distances_in_blocks(series, c_start, c_end, c_znorm, spans, order, znorm_threshold, cache):
+    """Yield the distance from ``series[c_start:c_end]`` to ``spans[j]`` for each ``j`` in
+    ``order``, in order.
+
+    The distances are computed a block at a time by :func:`_block_distances`; a caller that
+    stops early leaves the rest of the last block unread and no further block computed. A
+    block's spans enter ``cache`` only as their pairs' distances are read, in the order and
+    under the budget of 2.3.0's one-at-a-time calls, so the cache holds 2.3.0's spans.
+
+    A block runs with every floating-point condition raising. If one occurs (an underflow on
+    extreme values, for example), the block's distances are dropped. Its pairs are then
+    computed as they are read, one at a time, by :func:`_normalized_distance` under the
+    caller's ``np.seterr``, as in 2.3.0, so the warnings and errors are those of 2.3.0.
+    A dropped block has stored nothing in the cache.
+    """
+    pos, block = 0, _FIRST_BLOCK
+    max_rows = max(1, _BLOCK_VALUES // (c_end - c_start))
+    while pos < len(order):
+        rows = min(block, max_rows)
+        pairs = [spans[j] for j in order[pos : pos + rows]]
+        try:
+            with np.errstate(all="raise"):
+                dists, lookups = _block_distances(
+                    series, c_start, c_end, c_znorm, pairs, znorm_threshold, cache
+                )
+        except FloatingPointError:
+            for s, e in pairs:
+                yield _normalized_distance(
+                    c_start, c_end, s, e, series, znorm_threshold, ref_znorm=c_znorm, cache=cache
+                )
+        else:
+            if cache is None:
+                yield from dists
+            else:
+                for dist, entries in zip(dists, lookups, strict=True):
+                    for key, z in entries:
+                        cache.add(key, z)
+                    yield dist
+        pos += rows
+        block = min(2 * block, _MAX_BLOCK)
+
+
+# Pythons on which test_shuffle_draws_as_random_shuffle passed (CI: 3.10-3.13; 3.14 run
+# locally on 2026-12-17)
+_SHUFFLE_CHECKED = ((3, 10), (3, 11), (3, 12), (3, 13), (3, 14))
+
+
+def _shuffle(x, rng):
+    """``rng.shuffle(x)``, with the same result and the same draws from ``rng``.
+
+    For a ``random.Random`` itself (not a subclass, which may draw otherwise), on a Python in
+    ``_SHUFFLE_CHECKED``, this copies the loop of CPython's ``Random.shuffle`` and
+    ``_randbelow_with_getrandbits`` without their per-swap method calls: for ``i`` from
+    ``len(x) - 1`` down to 1, ``x[i]`` is swapped with ``x[j]``, where ``j`` is
+    ``getrandbits(k)``, ``k`` the bit length of ``i + 1``, drawn again until it is at most
+    ``i``. The bit length is computed once per run of ``i`` that shares it, about 20% faster
+    than once per ``i`` (Apple M5 Max, Python 3.10-3.14). Any other ``rng``, an instance with
+    its own ``shuffle`` or ``_randbelow``, and any Python not in ``_SHUFFLE_CHECKED`` get
+    ``rng.shuffle`` itself; an instance's own ``getrandbits`` is called by both paths alike.
+    A Python is added to ``_SHUFFLE_CHECKED`` only once ``test_shuffle_draws_as_random_shuffle``
+    passes on it.
+    """
+    if (
+        type(rng) is not random.Random
+        or vars(rng).keys() & {"shuffle", "_randbelow"}
+        or sys.version_info[:2] not in _SHUFFLE_CHECKED
+    ):
+        rng.shuffle(x)
+        return
+    getrandbits = rng.getrandbits
+    top = len(x) - 1
+    while top >= 1:
+        k = (top + 1).bit_length()
+        low = (1 << (k - 1)) - 1  # i + 1 has bit length k for i from low to top
+        for i in range(top, low - 1, -1):
+            j = getrandbits(k)
+            while j > i:
+                j = getrandbits(k)
+            x[i], x[j] = x[j], x[i]
+        top = low - 1
+
+
 def _find_best_rra_discord(
     series,
     win_size,
@@ -191,13 +341,22 @@ def _find_best_rra_discord(
     znorm_threshold=0.01,
     cache=None,
 ):
-    """Find the single farthest-nearest-neighbour rule interval (one discord)."""
+    """Find the single farthest-nearest-neighbour rule interval (one discord).
+
+    Returns the discord and the number of distances the search compared: a distance computed
+    in a block past the point where the scan stops is not counted.
+    """
     best_position = -1
     best_length = -1
     best_rule = 0
     best_distance = -1.0
+    distance_calls = 0
 
-    n_intervals = len(intervals)
+    spans = [(iv.start, iv.end) for iv in intervals]
+    starts = np.array([iv.start for iv in intervals], dtype=np.intp)
+    by_span = {}  # (start, end) -> the indexes of the intervals with that span
+    for j, span in enumerate(spans):
+        by_span.setdefault(span, []).append(j)
 
     for c in intervals:
         if not c.candidate or c.start in global_visited:
@@ -234,6 +393,7 @@ def _find_best_rra_discord(
             dist = _normalized_distance(
                 c.start, c.end, start, end, series, znorm_threshold, ref_znorm=c_znorm, cache=cache
             )
+            distance_calls += 1
             if dist < nn_distance:
                 nn_distance = dist
             if dist < best_distance:
@@ -242,26 +402,20 @@ def _find_best_rra_discord(
 
         if do_random_search:
             # Visit the remaining intervals in random order (a speed heuristic;
-            # the farthest-NN result is order-independent except on exact ties).
-            candidates = [
-                j
-                for j in range(n_intervals)
-                if not mark_start <= intervals[j].start < mark_end
-                and (intervals[j].start, intervals[j].end) not in compared
-            ]
-            rng.shuffle(candidates)
-            for j in candidates:
-                ri = intervals[j]
-                dist = _normalized_distance(
-                    c.start,
-                    c.end,
-                    ri.start,
-                    ri.end,
-                    series,
-                    znorm_threshold,
-                    ref_znorm=c_znorm,
-                    cache=cache,
-                )
+            # the farthest-NN result is order-independent except on exact ties):
+            # every interval outside the zone and not compared above, ascending, then shuffled.
+            outside = (starts < mark_start) | (starts >= mark_end)
+            for span in compared:
+                outside[by_span.get(span, [])] = False
+            candidates = np.flatnonzero(outside).tolist()
+            _shuffle(candidates, rng)
+            # _distances_in_blocks computes the distances in blocks and yields them one at a
+            # time, so the loop stops where 2.3.0's loop stopped: nn_distance and
+            # distance_calls are those of 2.3.0.
+            for dist in _distances_in_blocks(
+                series, c.start, c.end, c_znorm, spans, candidates, znorm_threshold, cache
+            ):
+                distance_calls += 1
                 if dist < best_distance:
                     nn_distance = dist
                     break
@@ -277,13 +431,14 @@ def _find_best_rra_discord(
             best_length = c.end - c.start
             best_rule = c.rule_id
 
-    return RRADiscord(
+    discord = RRADiscord(
         rule_id=best_rule,
         start=best_position,
         end=best_position + best_length,
         length=best_length,
         nn_distance=best_distance,
     )
+    return discord, distance_calls
 
 
 @dataclass
@@ -503,7 +658,7 @@ def find_discords_rra(
         span_cache = None
 
     while len(discords) < num_discords:
-        d = _find_best_rra_discord(
+        d, _ = _find_best_rra_discord(
             series,
             win_size,
             grammar,

@@ -23,6 +23,19 @@ All notable changes to saxpy are documented here. This project adheres to
   faster, 5-fold 3.8×, and `optimize_parameters` (`max_iter=10`) 2.3× (1.33 s where it took
   3.10 s), with the same evaluations and the same result. A floating-point warning from
   converting a series is now issued once per series per call, not once per fold that uses it.
+- **RRA computes its random-order distances in NumPy blocks** and replays the one-at-a-time
+  early-abandon loop over each block, so it stops at the same distance and counts the same
+  distances; it lists the random-order intervals with array operations and shuffles them with
+  the draws of `random.Random.shuffle`, without its per-swap method calls. Each distance is
+  summed left to right, square-rooted and divided by its length, as before: discords, distance
+  counts and the state of a `random.Random` passed in are those of 2.3.0, under NumPy 2.5.5,
+  1.26.4 and 1.22.4. A block that meets a floating-point condition is computed again one
+  distance at a time, so an `np.seterr` setting gives the warnings and errors of 2.3.0.
+  Per-discord search time on an Apple M5 Max, at the README settings (w = 100, PAA 4, alphabet 4,
+  two discords): ecg0606 1.2×, stdb_308 1.5×, mitdbx_108 1.7× and dutch_power 1.8× faster (1.1×,
+  1.3×, 1.3× and 1.4× without the faster shuffle). On Python 3.15 and later the shuffle is
+  `random.Random.shuffle` itself, until saxpy has been checked on that version. Peak memory rises
+  by 2.2–7.1 MiB, for the arrays of the block being computed and the search's index of intervals.
 
 ### Other
 - `classify_series`, `classification_accuracy` and `cv_error` no longer call
@@ -30,6 +43,9 @@ All notable changes to saxpy are documented here. This project adheres to
   `saxpy.saxvsm_optimize` no longer imports `cosine_distance` or `manyseries_to_wordbag`.
   `cv_error` now converts the training rows, like the held-out rows, with
   `saxpy.saxvsm_optimize.series_to_wordbag`; that is the name to replace to change either.
+- **Repository:** `benchmarks/discord_bench.py` takes RRA's distance count from
+  `_find_best_rra_discord`, which now returns it, since most distances no longer go through
+  `_normalized_distance`.
 - **Docs:** a README section reports discord discovery on the UCR Time Series Anomaly Archive
   by RRA, HOT-SAX, three one-line detectors and aeon's MERLIN and MADRID, one answer a series;
   `benchmarks/ucr_anomaly.py` runs the benchmark and generates its table.
