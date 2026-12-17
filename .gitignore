@@ -30,6 +30,21 @@ benchmarks/*
 !benchmarks/span_budget.py
 !benchmarks/compare_sax_libs.py
 !benchmarks/ucr_anomaly.py
+# the inputs of the README's UCR anomaly block, which a test regenerates
+!benchmarks/results/
+benchmarks/results/*
+!benchmarks/results/ucr-anomaly/
+benchmarks/results/ucr-anomaly/*
+!benchmarks/results/ucr-anomaly/results-rzking.jsonl
+!benchmarks/results/ucr-anomaly/results_rivals-rzking.jsonl
+!benchmarks/results/ucr-anomaly/reruns-rra.jsonl
+!benchmarks/results/ucr-anomaly/reruns-merlin-sample.jsonl
+!benchmarks/results/ucr-anomaly/env-rzking.json
+!benchmarks/results/ucr-anomaly/cloud-2026-12-17/
+benchmarks/results/ucr-anomaly/cloud-2026-12-17/*
+!benchmarks/results/ucr-anomaly/cloud-2026-12-17/reruns-merlin-cloud.jsonl
+!benchmarks/results/ucr-anomaly/cloud-2026-12-17/calib.jsonl
+!benchmarks/results/ucr-anomaly/cloud-2026-12-17/env.jsonl
 saxpy_benchmark_report.html
 # results of benchmarks/ucr_anomaly.py, at their default names
 /ucr-anomaly-*.jsonl
