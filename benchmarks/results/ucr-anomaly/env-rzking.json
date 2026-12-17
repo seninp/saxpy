@@ -1,0 +1,35 @@
+{
+  "results-rzking.jsonl": {
+    "date": "2026-12-15",
+    "cpu": "AMD Ryzen 9 5950X 16-Core Processor",
+    "python": "3.12.13",
+    "numpy": "2.5.5",
+    "saxpy": "2.2.0",
+    "git": "5040373",
+    "time_limit": 600,
+    "processes": 12,
+    "threads": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "NUMBA_NUM_THREADS": "1"
+    }
+  },
+  "results_rivals-rzking.jsonl": {
+    "date": "2026-12-15",
+    "cpu": "AMD Ryzen 9 5950X 16-Core Processor",
+    "python": "3.12.13",
+    "numpy": "2.3.5",
+    "saxpy": "2.2.0",
+    "git": "5040373",
+    "aeon": "1.6.0",
+    "time_limit": 600,
+    "processes": 12,
+    "threads": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "NUMBA_NUM_THREADS": "1"
+    }
+  }
+}

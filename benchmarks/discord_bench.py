@@ -272,11 +272,11 @@ def environment() -> dict:
 def replace_block(start: str, end: str, text: str) -> Path:
     """Replace the one block between the ``start`` and ``end`` markers in README.md."""
     readme = Path(__file__).resolve().parent.parent / "README.md"
-    content = readme.read_text()
+    content = readme.read_text(encoding="utf-8")
     pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.S)
     if len(pattern.findall(content)) != 1:
         raise SystemExit(f"README.md must contain exactly one {start} ... {end} block")
-    readme.write_text(pattern.sub(lambda _: f"{start}\n{text}\n{end}", content))
+    readme.write_text(pattern.sub(lambda _: f"{start}\n{text}\n{end}", content), encoding="utf-8")
     return readme
 
 
