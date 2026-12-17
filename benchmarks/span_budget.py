@@ -17,16 +17,14 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import re
 from pathlib import Path
 
-from discord_bench import Probe, environment, load, patched, timed
+from discord_bench import Probe, environment, load, patched, replace_block, timed
 
 import saxpy.rra as rra
 
 DATASETS = [("stdb_308", "stdb_308.txt"), ("dutch_power", "dutch_power_demand.txt")]
 BUDGETS = [0, 8, 16, 64, 256]
-README = Path(__file__).resolve().parent.parent / "README.md"
 START, END = "<!-- span-budget:start -->", "<!-- span-budget:end -->"
 
 
@@ -67,14 +65,6 @@ def table(results: dict, names: list[str], env: dict, args, command: str) -> str
     for b in BUDGETS:
         out.append(f"| {label(b)} | " + " | ".join(f"{results[n][b]:.1f} s" for n in names) + " |")
     return "\n".join(out)
-
-
-def update_readme(block: str) -> None:
-    text = README.read_text()
-    pattern = re.compile(re.escape(START) + r".*?" + re.escape(END), re.S)
-    if len(pattern.findall(text)) != 1:
-        raise SystemExit(f"README.md must contain exactly one {START} ... {END} block")
-    README.write_text(pattern.sub(lambda _: f"{START}\n{block}\n{END}", text))
 
 
 def main() -> None:
@@ -120,8 +110,7 @@ def main() -> None:
     print()
     print(block)
     if args.update_readme:
-        update_readme(block)
-        print(f"\nupdated {README}")
+        print(f"\nupdated {replace_block(START, END, block)}")
 
 
 if __name__ == "__main__":
