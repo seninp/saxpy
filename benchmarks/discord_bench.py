@@ -95,13 +95,14 @@ def timed(probe: Probe) -> Callable:
     return wrap
 
 
-def counted(probe: Probe) -> Callable:
-    """Wrap a distance function to count its calls in ``probe``."""
+def rra_counted(probe: Probe) -> Callable:
+    """Wrap RRA's per-discord search to add the distance count it returns to ``probe``."""
 
     def wrap(fn):
         def inner(*args, **kwargs):
-            probe.calls += 1
-            return fn(*args, **kwargs)
+            found, calls = fn(*args, **kwargs)
+            probe.calls += calls
+            return found, calls
 
         return inner
 
@@ -163,7 +164,7 @@ def run_search(algo: str, series, args, probe: Probe, count: bool) -> list:
         if algo == "rra":
             stack.enter_context(patched(rra, "_find_best_rra_discord", timed(probe)))
             if count:
-                stack.enter_context(patched(rra, "_normalized_distance", counted(probe)))
+                stack.enter_context(patched(rra, "_find_best_rra_discord", rra_counted(probe)))
             found = rra.find_discords_rra(
                 series, win, paa, alpha, num_discords=k, random_state=seed
             )
