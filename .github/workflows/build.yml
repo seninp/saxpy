@@ -60,3 +60,32 @@ jobs:
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
           verbose: true
+
+  floor:
+    # Runs the tests at the lower bounds in pyproject.toml (numpy, scipy, scikit-learn) on the
+    # oldest Python. The build matrix installs uv.lock (numpy 2.x), so only this job runs the
+    # numpy 1.x branches or catches, in the code the tests run, a call newer than a bound.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.10'
+          enable-cache: true
+
+      - name: Install dev dependencies and the lowest runtime dependencies
+        # Pins, not ranges: uv pip install skips a range the installed numpy 2.x already meets.
+        run: |
+          uv sync --group dev
+          uv pip compile pyproject.toml --resolution lowest-direct -o "$RUNNER_TEMP/floor.txt"
+          uv pip install -r "$RUNNER_TEMP/floor.txt"
+
+      - name: Test (pytest)
+        # --no-sync: a plain `uv run` would sync back to uv.lock and test numpy 2.x again. The
+        # check runs after pytest, so it also sees a sync made by the pytest line itself.
+        run: |
+          uv run --no-sync pytest tests
+          check='import numpy; assert numpy.__version__.startswith("1."), numpy.__version__'
+          uv run --no-sync python -c "$check"

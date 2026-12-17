@@ -7,6 +7,7 @@ reported. Zero-coverage runs stay candidates; every interval stays a neighbour.
 """
 
 import numpy as np
+import pytest
 
 import saxpy.rra as rra
 from saxpy.rra import find_discords_rra
@@ -17,10 +18,16 @@ SINE = np.sin(2 * np.pi * np.arange(600) / 50)
 def test_periodic_sine():
     """Before: [203, 452) at 0.14177, the longest rule interval, with no interval of length
     249 outside its zone. Now [0, 51), whose closest interval of length 51 outside its zone,
-    [301, 352), is one sample out of phase. jmotif-R gives the same."""
+    [301, 352), is one sample out of phase. jmotif-R gives the same.
+
+    The distance is pinned to a relative 1e-12, not to its bits. With NumPy 1.22.0, GitHub's
+    x86-64 ubuntu-latest runner gives 0.01792220340953869, two ulps above the pinned value;
+    arm64 and an x86-64 CPU without AVX-512 give the pinned value. NumPy 1.22 computes float64
+    ``np.sin`` with Intel SVML (within 4 ulps) on CPUs with AVX512_SKX, so ``SINE`` itself can
+    differ there; the runner's CPU flags were not checked."""
     found = find_discords_rra(SINE, 50, 4, 4, "none", 0.01, 3)
     assert [(d.start, d.end) for d in found] == [(0, 51)]
-    assert found[0].nn_distance == 0.017922203409538682
+    assert found[0].nn_distance == pytest.approx(0.017922203409538682, rel=1e-12)
 
 
 def _intervals(monkeypatch, x, *args):

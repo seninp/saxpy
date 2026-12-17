@@ -276,6 +276,18 @@ def test_paa_takes_the_segment_counts_2_2_0_took(size):
     assert_same_bits(paa_public(x, int(size)), paa2_2_2_0(x, int(size)), f"int({size!r})")
 
 
+@pytest.mark.parametrize("size", [np.uint64(8), np.uint64(7)])
+def test_paa_takes_a_uint64_segment_count(size):
+    """2.2.0 raised a TypeError for an ``np.uint64`` size under NumPy 1.x, where ``np.uint64 + 1``
+    is a float; now it gives the PAA of ``int(size)``. 8 divides the 200 points (the reshape
+    path), 7 does not. The plan cache is cleared, or a plan cached for ``7`` would serve
+    ``np.uint64(7)``."""
+    _cached_paa_plan.cache_clear()
+    x = np.cumsum(np.random.default_rng(11).normal(size=200))
+    assert_same_bits(paa_public(x, size), paa2_2_2_0(x, int(size)), repr(size))
+    assert_same_bits(_paa2(x, size), paa2_2_2_0(x, int(size)), repr(size))
+
+
 def test_paa2_rejects_a_float_segment_count_as_before():
     for f in (paa2_2_2_0, _paa2):
         with pytest.raises(TypeError, match="cannot be interpreted as an integer"):
@@ -345,9 +357,9 @@ def test_ts_to_string_inputs_that_take_the_per_value_loop():
 def test_ts_to_string_with_cuts_that_are_not_sorted():
     """Not a valid alphabet, but 2.2.0 returned letters for it; they are the same letters.
 
-    NumPy 1.26 finds other positions for unsorted cuts, or cuts with a NaN, when it searches
-    for the whole series in one call; NumPy 2.5 does not, so only NumPy 1.x fails here if
-    ``ts_to_string`` stops sending such cuts to the per-value loop.
+    Searching the whole series in one call, NumPy 1.22, 1.26, 2.2 and 2.4 find other positions
+    for unsorted cuts, or cuts with a NaN; NumPy 2.5 does not. If ``ts_to_string`` stops
+    sending such cuts to the per-value loop, only NumPy before 2.5 fails here.
     """
     values = np.append(np.random.default_rng(12).normal(size=300), [np.nan, 0.3])
     for cuts in ([-np.inf, 0.5, -0.5, 1.0, 0.0], [-np.inf, -0.5, np.nan, 0.5], [-np.inf, -1, 0, 1]):
