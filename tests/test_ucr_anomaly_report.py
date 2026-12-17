@@ -3,6 +3,7 @@ block labels them."""
 
 import argparse
 import json
+import os
 import re
 import shlex
 import shutil
@@ -35,12 +36,12 @@ def answer(p, seconds=1.0):
 
 
 def write(path, rows):
-    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     return str(path)
 
 
 def edit(path, f):
-    rows = [json.loads(line) for line in Path(path).read_text().splitlines()]
+    rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines()]
     write(Path(path), [f(r) for r in rows])
 
 
@@ -209,7 +210,8 @@ def test_main_run_alone(main, processes):
 
 def test_only_common_series_count(main):
     assert "- Only the 3 series every result file has are counted." in report(main)[1]
-    Path(main[1]).write_text("".join(Path(main[1]).read_text().splitlines(True)[:2]))
+    head = "".join(Path(main[1]).read_text(encoding="utf-8").splitlines(True)[:2])
+    Path(main[1]).write_text(head, encoding="utf-8")
     assert "- Only the 2 series every result file has are counted." in report(main)[1]
 
 
@@ -239,7 +241,7 @@ def test_both_env_forms(main, tmp_path):
     supplied = u.read_envs([f"bare.jsonl={one}"], names)
     assert masked(report([*main, bare], supplied=supplied)) == expected
     mapping = tmp_path / "envs.json"
-    mapping.write_text(json.dumps({"bare.jsonl": CLOUD}))
+    mapping.write_text(json.dumps({"bare.jsonl": CLOUD}), encoding="utf-8")
     supplied = u.read_envs([str(mapping)], names)
     assert masked(report([*main, bare], supplied=supplied)) == expected
 
@@ -262,7 +264,7 @@ def test_main_rows_need_an_environment(main):
 def test_env_names_must_match_inputs_once(tmp_path, specs, match):
     env = write(tmp_path / "env.jsonl", [CLOUD])
     mapping = tmp_path / "envs.json"
-    mapping.write_text(json.dumps({"bare.jsonl": CLOUD}))
+    mapping.write_text(json.dumps({"bare.jsonl": CLOUD}), encoding="utf-8")
     specs = [s.format(env=env, mapping=mapping) for s in specs]
     with pytest.raises(SystemExit, match=match):
         u.read_envs(specs, ["bare.jsonl"])
@@ -320,10 +322,10 @@ def test_rerun_that_cannot_count_is_refused(main, tmp_path, kwargs, match):
 
 def test_a_call_twice_in_one_file_is_refused(main, tmp_path):
     path = rerun(tmp_path / "solo.jsonl", RIGHT)
-    Path(path).write_text(Path(path).read_text() * 2)
+    Path(path).write_text(Path(path).read_text(encoding="utf-8") * 2, encoding="utf-8")
     with pytest.raises(SystemExit, match="twice"):
         report([*main, path])
-    Path(main[1]).write_text(Path(main[1]).read_text() * 2)
+    Path(main[1]).write_text(Path(main[1]).read_text(encoding="utf-8") * 2, encoding="utf-8")
     with pytest.raises(SystemExit, match="twice"):
         report(main)
 
@@ -491,7 +493,7 @@ STAMP = re.compile(r"^_Generated \d{4}-\d\d-\d\d \d\d:\d\d UTC by ")
 
 
 def readme_block() -> str:
-    text = (ROOT / "README.md").read_text()
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
     return text.split(u.START + "\n", 1)[1].split("\n" + u.END, 1)[0]
 
 
@@ -699,3 +701,38 @@ def test_ratio_of_one_range_rounds_to_one_number(main, tmp_path):
     calib = write(tmp_path / "calib.jsonl", checks)
     line = report([*main, solo], [calib])[1][-1]
     assert "the 1200 s limit on the second machine corresponds to 800 s on the main" in line
+
+
+def test_calls_stuck_on_the_main_machine_are_named(main, tmp_path):
+    solo = write(tmp_path / "solo.jsonl", [row(None, 2, res=LATE)])
+    cloud = write(tmp_path / "cloud.jsonl", [row(RIGHT, 3, CLOUD, 1200)])
+    lines = report([*main, solo, cloud])[1]
+    assert (
+        "- 2:MERLIN did not finish when rerun alone on the main run's machine at 600 s and was "
+        "not rerun on the second machine, where the other MERLIN reruns had 1200 s; it counts as "
+        "not finished."
+    ) in lines
+    assert lines.index(CLOUD_LINE) + 1 == lines.index(next(x for x in lines if "when rerun" in x))
+    again = write(tmp_path / "again.jsonl", [row(RIGHT, 2, CLOUD, 1200)])
+    lines = report([*main, solo, cloud, again])[1]
+    assert not any("did not finish when rerun" in x for x in lines)
+    assert not any("did not finish when rerun" in x for x in report([*main, solo])[1])
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "latin-1"])
+def test_report_writes_the_block_whatever_the_output_encoding(tmp_path, encoding):
+    shutil.copytree(ROOT / "benchmarks", tmp_path / "benchmarks")
+    shutil.copy(ROOT / "README.md", tmp_path / "README.md")
+    readme = tmp_path / "README.md"
+    text = readme.read_text(encoding="utf-8")
+    readme.write_text(
+        text.replace("| MERLIN | 103 (41%) |", "| MERLIN | edited |"), encoding="utf-8"
+    )
+    env = os.environ | {"PYTHONIOENCODING": encoding, "PYTHONDONTWRITEBYTECODE": "1"}
+    command = ["benchmarks/ucr_anomaly.py", "report", "--published", "--update-readme"]
+    done = subprocess.run([sys.executable, *command], cwd=tmp_path, env=env, capture_output=True)
+    assert done.returncode == 0, done.stderr.decode("utf-8", "replace")
+    written = readme.read_text(encoding="utf-8")
+    block = written.split(u.START + "\n", 1)[1].split("\n" + u.END, 1)[0]
+    assert same_block(block, readme_block())
+    assert "| MERLIN | 103 (41%) |" in done.stdout.decode("utf-8")

@@ -51,10 +51,11 @@ of the second table were chosen after the results were seen.
   the later file. Rows given with ``--check`` are compared with the counted reruns of the same
   calls and never counted; the report gives their answers and, for another machine, the ratio
   of their times to those on the main run's machine.
-* The reported MERLIN and MADRID reruns at 1057 s ran alone on a 14-CPU virtual machine on an
-  Intel Xeon Platinum 8488C, one call at a time, with a standalone copy of the main run's method
-  code whose limit is a variable (``UCR_TIME_LIMIT``); ``rerun --time-limit 1057`` does the
-  same. Three calls already rerun on the main run's machine were rerun there too, as checks.
+* The reported MERLIN and MADRID reruns at 1057 s ran alone on a virtual machine on an Intel
+  Xeon Platinum 8488C (its environment records 192 CPUs), running one call at a time, with a
+  standalone copy of the main run's method code whose limit is a variable
+  (``UCR_TIME_LIMIT``); ``rerun --time-limit 1057`` does the same. Three calls already rerun on
+  the main run's machine were rerun there too, as checks.
 
 Run from the repo root, without ``python -I`` (the script imports ``discord_bench`` from its
 folder); saxpy alone for its methods, aeon in a throwaway environment. The reported run had
@@ -94,11 +95,13 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import io
 import json
 import multiprocessing as mp
 import os
 import re
 import signal
+import sys
 import time
 import warnings
 from importlib.metadata import version
@@ -380,7 +383,7 @@ def run(args, aeon: bool) -> None:
 
 
 def read_jsonl(path) -> list[dict]:
-    return [json.loads(line) for line in Path(path).read_text().splitlines()]
+    return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines()]
 
 
 def rerun(args) -> None:
@@ -510,7 +513,7 @@ def read_envs(specs: list[str], names: list[str]) -> dict:
     envs: dict = {}
     for spec in specs:
         name, sep, path = spec.rpartition("=")
-        data = json.loads(Path(path).read_text())
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
         for key, env in ({name: data} if sep else data).items():
             if key not in names:
                 raise SystemExit(f"--env {spec}: no input file is named {key}")
@@ -795,6 +798,48 @@ def check_line(group: list[Rerun], counted: list[Rerun], roles: dict) -> str:
     return line + (f": {', '.join(slow)}." if slow else ".")
 
 
+def stuck_lines(
+    counted: list[Rerun], again: list[Rerun], checks: list[Rerun], roles: dict
+) -> list[str]:
+    """Lines on the calls that did not finish when rerun on the main run's machine and were not
+    rerun on the machine where other calls of their method had a longer limit."""
+    elsewhere = {(x.row["id"], x.row["method"]) for x in [*again, *checks] if not x.on_main}
+    lines = []
+    for method in dict.fromkeys(x.row["method"] for x in counted):
+        stuck = [
+            x
+            for x in counted
+            if x.row["method"] == method
+            and x.on_main
+            and x.row["rerun"]["status"] == "not finished"
+            and (x.row["id"], method) not in elsewhere
+        ]
+        places = {
+            (roles[x.env["cpu"]], x.env["time_limit"])
+            for x in counted
+            if x.row["method"] == method and not x.on_main
+        }
+        if not stuck or not places:
+            continue
+        stuck.sort(key=lambda x: x.row["id"])
+        env = stuck[0].env
+        processes = env.get("processes", 1)
+        how = "alone" if processes == 1 else f"with {processes} processes at once"
+        one = len(stuck) == 1
+        where = join_and(
+            [
+                f"{role}, where the other {method} reruns had {limit} s"
+                for role, limit in sorted(places)
+            ]
+        )
+        lines.append(
+            f"{join_and([call_name(x.row) for x in stuck])} did not finish when rerun {how} on "
+            f"the main run's machine at {env['time_limit']} s and {'was' if one else 'were'} not "
+            f"rerun on {where}; {'it counts' if one else 'they count'} as not finished."
+        )
+    return lines
+
+
 def rerun_note(envs: dict, counted: list[Rerun], again: list[Rerun], checks: list[Rerun]) -> list:
     """Lines on the time limits, where the reruns ran, and the check reruns."""
     mains = [e for es in envs.values() for e in es]
@@ -811,6 +856,7 @@ def rerun_note(envs: dict, counted: list[Rerun], again: list[Rerun], checks: lis
     for x in counted:
         groups.setdefault(setup_key(x), []).append(x)
     lines += [rerun_line(g, roles) for g in groups.values()]
+    lines += stuck_lines(counted, again, checks, roles)
     if again:
         names = ", ".join(call_name(x.row) for x in sorted(again, key=lambda x: x.row["id"]))
         lines.append(
@@ -917,9 +963,10 @@ def report(args) -> None:
         command += "".join(f" --check {p}" for p in args.check)
         command += "".join(f" --env {e}" for e in args.env)
     text = block(*load(paths, args.check, read_envs(args.env, names)), command)
+    readme = replace_block(START, END, text) if args.update_readme else None
     print(text)
-    if args.update_readme:
-        print(f"\nupdated {replace_block(START, END, text)}")
+    if readme is not None:
+        print(f"\nupdated {readme}")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -979,6 +1026,9 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
+    # the block has ≥ and –; cp1252 cannot encode ≥, latin-1 neither
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     args = parser().parse_args()
     if args.command == "report":
         report(args)

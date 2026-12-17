@@ -578,7 +578,7 @@ were chosen after the results were seen.
   * **One-line detectors** on the test region, as a baseline: the largest absolute difference, the largest moving standard deviation of the differences, and the smallest moving standard deviation of the series, the last two over 20 points.
   * **MERLIN** (aeon's `MERLIN`): its DRAG search, `MERLIN._find_index`, on the test region at up to 16 lengths evenly spaced from half the period window (at least 8 points) to twice it (at most half the test region), with the radius schedule of `MERLIN._predict`. `_predict` itself searches every integer length in that range and marks the start of each length's discord, without a single answer; here the answer is the centre of the discord with the largest distance divided by the square root of its length.
   * **MADRID** (aeon's `MADRID`): `predict_discords` on the whole series, the training prefix as its warm-up, at lengths from the same lower end in steps of a fifteenth of the range (capped at the shorter of prefix and test region); the answer is the centre of its `best_interval`.
-  * **Time limit.** A call over its time limit counts as wrong. A call that does not finish while other runs share the machine is run again, on the same machine at the same limit or on a second machine at a scaled limit, and the rerun's result replaces the first. The note under the table names the machines and limits. The second machine was a 14-CPU virtual machine on an Intel Xeon Platinum 8488C, running one call at a time.
+  * **Time limit.** A call over its time limit counts as wrong. A call that does not finish while other runs share the machine is run again, on the same machine at the same limit or on a second machine at a scaled limit, and the rerun's result replaces the first. The note under the table names the machines and limits. The second machine was a virtual machine on an Intel Xeon Platinum 8488C (its environment records 192 CPUs), running one call at a time.
 
 Each method ran in one configuration fixed in advance, so the table compares these
 implementations as run, not the algorithms in general. MERLIN and MADRID are aeon's
@@ -590,7 +590,7 @@ the calls still over the limit after any rerun. The second table counts right an
 length of the test region; its last column is part of the one before it.
 
 <!-- ucr-anomaly:start -->
-_Generated 2026-12-17 13:35 UTC by `uv run python benchmarks/ucr_anomaly.py report --published --update-readme`. RRA, HOT-SAX and the one-liners ran on 2026-12-15, AMD Ryzen 9 5950X 16-Core Processor, with saxpy 2.2.0 (5040373), Python 3.12.13, NumPy 2.5.5; MERLIN and MADRID ran on 2026-12-15, AMD Ryzen 9 5950X 16-Core Processor, with aeon 1.6.0 and saxpy 2.2.0 (5040373), Python 3.12.13, NumPy 2.3.5. No call is pending a solo rerun._
+_Generated 2026-12-17 14:06 UTC by `uv run python benchmarks/ucr_anomaly.py report --published --update-readme`. RRA, HOT-SAX and the one-liners ran on 2026-12-15, AMD Ryzen 9 5950X 16-Core Processor, with saxpy 2.2.0 (5040373), Python 3.12.13, NumPy 2.5.5; MERLIN and MADRID ran on 2026-12-15, AMD Ryzen 9 5950X 16-Core Processor, with aeon 1.6.0 and saxpy 2.2.0 (5040373), Python 3.12.13, NumPy 2.3.5. No call is pending a solo rerun._
 
 | Method | Right, of 250 | Not finished | IoU where right, median | Length ÷ anomaly length, median | Right on the 135 series no one-liner gets right |
 |---|---:|---:|---:|---:|---:|
@@ -623,6 +623,7 @@ _Generated 2026-12-17 13:35 UTC by `uv run python benchmarks/ucr_anomaly.py repo
 - Time limit: 600 s a call on the main run's machine, the AMD Ryzen 9 5950X 16-Core Processor, with 12 processes at once.
 - Rerun alone on the main run's machine at 600 s: 32 calls that did not finish (RRA none, period: 12; RRA none, 100: 9; HOT-SAX, period: 5; MERLIN: 6); 8 finished, 4 right.
 - Rerun alone on a second machine, the Intel(R) Xeon(R) Platinum 8488C (aeon 1.6.0, saxpy 2.3.0, Python 3.12.13, NumPy 2.3.5), at 1057 s: 106 calls that did not finish (MERLIN: 102; MADRID: 4); 27 finished, 19 right. The limit came from an earlier timing, recorded as “600 s x 277.8 / 157.7 (MERLIN 44, cloud vs 5950X)”; that timing is not in the input files.
+- 55:MERLIN and 58:MERLIN did not finish when rerun alone on the main run's machine at 600 s and were not rerun on the second machine, where the other MERLIN reruns had 1057 s; they count as not finished.
 - Check reruns, not counted: 44:MERLIN, 75:MERLIN and 183:MERLIN on the second machine gave the same answers as their counted reruns on the main run's machine, and took 1.61, 1.17 and 1.25 times as long (266.4 s vs 165.7 s, 665.7 s vs 570.0 s, 435.5 s vs 347.1 s). By these ratios the 1057 s limit on the second machine corresponds to 658 to 905 s on the main run's machine. 6 of the 19 right answers of the reruns on the second machine took longer than 701 s (600 s at the smallest ratio) and may not have finished in 600 s on the main run's machine: 1:MERLIN, 70:MERLIN, 170:MERLIN, 171:MERLIN, 182:MERLIN, 196:MERLIN.
 <!-- ucr-anomaly:end -->
 
