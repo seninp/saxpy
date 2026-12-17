@@ -9,19 +9,21 @@ never touched during optimization. The search uses ``scipy.optimize.direct``
 jmotif-R README s6.0 recipe (``nloptr::directL`` + a hand-written ``cverror``
 closure).
 
-The objective :func:`cv_error` rebuilds per-class word bags on each CV fold's
+The objective :func:`cv_error` builds per-class word bags from each CV fold's
 training rows and classifies the held-out rows, mirroring the R README recipe
-(the canonical Python-side reference). The Java optimization caches each
-series' bag once and *subtracts* held-out words before re-deriving TF-IDF; that
-is faster on large training sets but adds a mutable-cache codepath for no
-measured benefit here, so we rebuild. A future fast path can swap in a
-cached-subtract implementation behind :func:`_fold_bags` without changing the
-public surface.
+(the canonical Python-side reference). Each series is converted to its word bag
+once per call and the fold's class bags are merged from those with the merge of
+:func:`saxpy.saxvsm.manyseries_to_wordbag`, so the bags, the TF-IDF and the
+exceptions are those of converting every row in every fold; a floating-point
+warning from a conversion is issued once per row, not once per fold that uses
+the row. saxpy recomputes the TF-IDF and the norms per fold; Java's optimization
+subtracts held-out words instead.
 
 All TF-IDF and cosine machinery is reused from :mod:`saxpy.saxvsm`; this module
 adds only the CV objective and the optimizer wiring.
 """
 
+import functools
 from collections.abc import Sequence
 
 import numpy as np
@@ -30,10 +32,11 @@ from scipy.optimize import direct
 from saxpy.impute import _impute_each
 from saxpy.sax import _check_strategy
 from saxpy.saxvsm import (
+    _class_sums,
+    _cosine_distances,
+    _merge_bags,
     bags_to_tfidf,
     class_for_bag,
-    cosine_distance,
-    manyseries_to_wordbag,
     series_to_wordbag,
 )
 from saxpy.znorm import _check_znorm_threshold
@@ -81,38 +84,6 @@ def _make_folds(n_samples: int, nfolds: int | None, random_state: int | None) ->
     rng = np.random.default_rng(random_state)
     order = rng.permutation(n_samples)
     return [np.asarray(fold) for fold in np.array_split(order, nfolds)]
-
-
-def _fold_bags(
-    train_data: np.ndarray,
-    train_labels: np.ndarray,
-    train_idx: np.ndarray,
-    classes: list,
-    win: int,
-    paa: int,
-    alphabet: int,
-    nr_strategy: str,
-    znorm_threshold: float,
-) -> dict:
-    """Build per-class word bags from a fold's training rows.
-
-    Extension point: this rebuilds the bags from scratch (byte-identical to the
-    R README recipe). A future fast path can cache each series' bag once and
-    subtract the held-out series' raw term counts here -- which is correct only
-    *before* the TF=ln(1+tf)/IDF transform -- behind this same signature.
-    """
-    bags = {}
-    for cls in classes:
-        cls_rows = train_data[train_idx[train_labels[train_idx] == cls]]
-        bags[cls] = manyseries_to_wordbag(
-            cls_rows,
-            win,
-            paa,
-            alphabet,
-            nr_strategy,
-            znorm_threshold,
-        )
-    return bags
 
 
 def cv_error(
@@ -195,6 +166,14 @@ def cv_error(
 
     folds = _make_folds(n_samples, nfolds, random_state)
 
+    # Each row's word bag, converted on first use: the same calls, in the same order, as
+    # converting the rows of every fold, but each only once.
+    @functools.cache
+    def series_bag(i):
+        return series_to_wordbag(
+            np.squeeze(np.asarray(data[i])), win, paa, alphabet, nr_strategy, znorm_threshold
+        )
+
     total_misclassified = 0
     fold_errors = []
     for test_idx in folds:
@@ -202,30 +181,16 @@ def cv_error(
         test_mask[test_idx] = True
         train_idx = np.flatnonzero(~test_mask)
 
-        bags = _fold_bags(
-            data,
-            labels,
-            train_idx,
-            classes,
-            win,
-            paa,
-            alphabet,
-            nr_strategy,
-            znorm_threshold,
-        )
+        bags = {
+            cls: _merge_bags([series_bag(r) for r in train_idx[labels[train_idx] == cls]])
+            for cls in classes
+        }
         tfidf = bags_to_tfidf(bags, tf_scheme=tf_scheme)
+        sums = _class_sums(tfidf)  # bags_to_tfidf output: never raises
 
         fold_misclassified = 0
         for i in test_idx:
-            test_bag = series_to_wordbag(
-                np.squeeze(np.asarray(data[i])),
-                win,
-                paa,
-                alphabet,
-                nr_strategy,
-                znorm_threshold,
-            )
-            distances = cosine_distance(tfidf, test_bag)
+            distances = _cosine_distances(tfidf, sums, series_bag(i))
             # Java treats an all-equal-distance result (e.g. every class 1.0 from
             # empty / non-overlapping bags) as a forced misclassification rather
             # than letting the first class win by dict order. Mirror that here for
