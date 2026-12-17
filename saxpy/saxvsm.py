@@ -46,23 +46,31 @@ def manyseries_to_wordbag(
     """
     _check_znorm_threshold(znorm_threshold)
     series_npmatrix = _impute_each(series_npmatrix)
-    frequencies = {}
+    # a list, not a generator: a StopIteration from a conversion must leave as StopIteration
+    return _merge_bags(
+        [
+            series_to_wordbag(
+                np.squeeze(np.asarray(row)),
+                win_size,
+                paa_size,
+                alphabet_size,
+                nr_strategy,
+                znorm_threshold,
+            )
+            for row in series_npmatrix
+        ]
+    )
 
-    for row in series_npmatrix:
-        tmp_freq = series_to_wordbag(
-            np.squeeze(np.asarray(row)),
-            win_size,
-            paa_size,
-            alphabet_size,
-            nr_strategy,
-            znorm_threshold,
-        )
-        for k, v in tmp_freq.items():
+
+def _merge_bags(bags):
+    """Sum word bags in order; each word keeps the position of its first appearance."""
+    frequencies = {}
+    for bag in bags:
+        for k, v in bag.items():
             if k in frequencies:
                 frequencies[k] += v
             else:
                 frequencies[k] = v
-
     return frequencies
 
 
@@ -187,10 +195,113 @@ def cosine_distance(tfidf, test_bag):
     A smaller value means a closer match, so :func:`class_for_bag` picks the
     class with the minimum value.
     """
-    res = {}
-    for cls in tfidf["classes"]:
-        res[cls] = 1.0 - cosine_measure(tfidf_to_vector(tfidf, cls), test_bag)
+    return _cosine_distances(tfidf, _class_sums(tfidf), test_bag)
 
+
+# A weight of 0 or of magnitude 1e-100..1e100 squares to 1e-200..1e200, so no square
+# underflows and no sum of squares over a vocabulary of fewer than 1e100 words overflows; an
+# int64 count times such a weight does not overflow either. So the class-side sums raise no
+# floating-point condition. Any other weight takes the per-class code, which raises or warns
+# where it always did.
+_WEIGHT_MIN, _WEIGHT_MAX = 1e-100, 1e100
+_COUNT_LIMIT = 2**63  # NumPy 1.x returns a Python float for np.float64 * int beyond int64
+
+
+def _plain_labels(classes):
+    """Labels whose ``==`` with one another neither raises, warns nor runs user code, so looking
+    them all up in ``classes`` below, before any arithmetic, changes no error or warning that
+    :func:`tfidf_to_vector` would give later: built-in ``str``, ``int``, ``float`` and ``bool``,
+    or labels that all have the same NumPy number or string type, timedelta excepted (two
+    timedeltas of different units can raise when compared)."""
+    types = {type(c) for c in classes}
+    if types <= {str, int, float, bool}:
+        return True
+    if len(types) != 1:
+        return False
+    (t,) = types
+    return (
+        issubclass(t, (np.integer, np.floating, np.str_))
+        and not issubclass(t, np.timedelta64)
+        and t.__module__ == "numpy"
+    )
+
+
+def _class_sums(tfidf):
+    """Per class, ``sum(x * x)`` and ``sum(x * 0)`` over the sorted vocabulary, accumulated as
+    :func:`cosine_measure` does. ``sum(x * 0)`` is always zero; it carries the type (``int``,
+    ``float`` or ``np.float64``) that ``sum(x * y)`` has there.
+
+    Returns ``None``, meaning use the per-class code, unless ``vectors`` is a ``dict`` of
+    ``str`` words, ``classes`` a ``list`` of plain labels that :func:`tfidf_to_vector` finds at
+    their own positions, and every weight list a ``list`` of one ``float`` or ``np.float64`` per
+    class, 0 or of magnitude ``_WEIGHT_MIN``..``_WEIGHT_MAX``.
+    """
+    try:
+        classes, vectors = tfidf["classes"], tfidf["vectors"]
+        if type(classes) is not list or type(vectors) is not dict:
+            return None
+        n = len(classes)
+        if not _plain_labels(classes):
+            return None
+        # tfidf_to_vector takes the weights at classes.index(label), which compares with ==;
+        # a label equal to an earlier one would get that one's weights there.
+        if not all(classes.index(c) == i for i, c in enumerate(classes)):
+            return None
+        if not all(type(w) is str for w in vectors):
+            return None
+    except (KeyError, TypeError):
+        return None
+    sq_sums, zero_sums = [0] * n, [0] * n
+    for word in sorted(vectors):
+        weights = vectors[word]
+        if type(weights) is not list or len(weights) != n:
+            return None
+        for i, x in enumerate(weights):
+            if type(x) not in (float, np.float64) or not (
+                x == 0 or _WEIGHT_MIN <= abs(x) <= _WEIGHT_MAX
+            ):
+                return None
+            sq_sums[i] += x * x
+            zero_sums[i] += x * 0
+    return sq_sums, zero_sums
+
+
+def _plain_bag(test_bag):
+    return type(test_bag) is dict and all(
+        type(w) is str and type(c) is int and -_COUNT_LIMIT < c < _COUNT_LIMIT
+        for w, c in test_bag.items()
+    )
+
+
+def _cosine_distances(tfidf, sums, test_bag):
+    """:func:`cosine_distance`, given ``sums = _class_sums(tfidf)``.
+
+    A class word outside ``test_bag`` adds an exact zero to ``sum(x * y)``, and a bag word
+    outside the vocabulary adds the int 0 to the class sums, so only the bag's words, in sorted
+    order, are summed here; the class norms come from ``sums``. Uses the per-class code when
+    ``sums`` is ``None`` or the bag is not a ``dict`` of ``str`` to ``int`` counts within int64.
+    """
+    classes = tfidf["classes"]
+    if sums is None or not _plain_bag(test_bag):
+        res = {}
+        for cls in classes:
+            res[cls] = 1.0 - cosine_measure(tfidf_to_vector(tfidf, cls), test_bag)
+        return res
+    sq_sums, zero_sums = sums
+    vectors = tfidf["vectors"]
+    sumyy = 0
+    cross = list(zero_sums)
+    for word in sorted(test_bag):
+        y = test_bag[word]
+        sumyy += y * y
+        weights = vectors.get(word)
+        if weights is not None:
+            for i, x in enumerate(weights):
+                cross[i] += x * y
+    res = {}
+    for cls, sq, xy in zip(classes, sq_sums, cross, strict=True):
+        denom = math.sqrt(sq * sumyy)
+        res[cls] = 1.0 - (0.0 if denom == 0 else xy / denom)
     return res
 
 
@@ -321,12 +432,27 @@ def classify_series(
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
     raises ``ValueError``.
     """
+    return _classify_series(
+        series, tfidf, {}, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold
+    )
+
+
+def _classify_series(
+    series, tfidf, cache, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold
+):
+    """:func:`classify_series`, keeping the class sums of ``tfidf`` in ``cache`` across calls.
+
+    They are computed after the word bag, so an error in the series is raised before one in
+    ``tfidf``.
+    """
     _check_znorm_threshold(znorm_threshold)
     series = _impute(series)
     test_bag = series_to_wordbag(
         series, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold
     )
-    distances = cosine_distance(tfidf, test_bag)
+    if "sums" not in cache:
+        cache["sums"] = _class_sums(tfidf)
+    distances = _cosine_distances(tfidf, cache["sums"], test_bag)
     if len(set(distances.values())) <= 1:
         return None
     return class_for_bag(distances)
@@ -345,7 +471,8 @@ def classification_accuracy(
 
     ``test_data`` is a ``{label: [series, ...]}`` mapping like the training
     data. Each series is classified with :func:`classify_series`; an ambiguous
-    (``None``) prediction counts as incorrect.
+    (``None``) prediction counts as incorrect. The class sums of ``tfidf`` are computed once
+    for all series, so ``tfidf`` must not change during the call.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
     raises ``ValueError``.
@@ -354,11 +481,13 @@ def classification_accuracy(
     test_data = {label: _impute_each(sl) for label, sl in test_data.items()}
     correct = 0
     total = 0
+    cache = {}
     for true_label, series_list in test_data.items():
         for series in series_list:
-            predicted = classify_series(
+            predicted = _classify_series(
                 np.squeeze(np.asarray(series)),
                 tfidf,
+                cache,
                 win_size,
                 paa_size,
                 alphabet_size,
