@@ -59,6 +59,11 @@ All notable changes to saxpy are documented here. This project adheres to
   by RRA, HOT-SAX, three one-line detectors and aeon's MERLIN and MADRID, one answer a series;
   `benchmarks/ucr_anomaly.py` runs the benchmark and generates its table.
 
+### Known issue
+- **RRA with `nr_strategy="exact"` or `"mindist"` still often misses the discord,** for the
+  reason given under 2.3.0. 2.4.0 does not change it; the fix described there is planned for
+  January 2027. Use `"none"` (the default) with RRA.
+
 ## [2.3.0] — 2026-12-15
 
 ### Performance

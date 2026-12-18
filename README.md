@@ -374,7 +374,7 @@ the search order or `random_state`. The signature:
                           nr_strategy="none", znorm_threshold=0.01, num_discords=2,
                           random_state=0, span_cache_mb=256)
 
-With `nr_strategy="exact"` or `"mindist"`, RRA since 2.3.0 can report a short stretch at the
+With `nr_strategy="exact"` or `"mindist"`, RRA can report a short stretch at the
 start or end of the series as a discord: under numerosity reduction a rule occurrence ends at
 the first window of its last word, and a word left outside every rule covers nothing, so such
 stretches get no rule coverage. Use `"none"`, the default, with RRA; see the CHANGELOG's known
