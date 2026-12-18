@@ -5,7 +5,7 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
-## [2.4.0] — 2026-12-17
+## [2.4.0] — 2026-12-18
 
 ### Performance
 - **SAX-VSM classification computes each class's norm once per test set,** not once per test

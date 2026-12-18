@@ -391,15 +391,15 @@ for every setting; only time and memory change.
 checks that each budget finds the same discords:
 
 <!-- span-budget:start -->
-_Generated 2026-12-17 17:39 UTC by `uv run python benchmarks/span_budget.py --data-dir <GI test-data> --update-readme` (saxpy 2.3.0 (9737b4b), Python 3.12.13, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor; win=100, paa=4, alphabet=4, 2 discords, random_state=0, best of 3)._
+_Generated 2026-12-18 07:54 UTC by `uv run python benchmarks/span_budget.py --data-dir <GI test-data> --update-readme` (saxpy 2.4.0 (eda0f4e), Python 3.12.13, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor; win=100, paa=4, alphabet=4, 2 discords, random_state=0, best of 3)._
 
 | `span_cache_mb` | stdb_308 search | dutch_power search |
 |---|---:|---:|
-| 0 (off) | 8.9 s | 62.4 s |
-| 8 | 3.0 s | 59.1 s |
-| 16 | 1.8 s | 54.2 s |
-| 64 | 1.8 s | 37.5 s |
-| 256 (default) | 1.8 s | 15.7 s |
+| 0 (off) | 8.8 s | 61.7 s |
+| 8 | 2.9 s | 58.4 s |
+| 16 | 1.7 s | 53.4 s |
+| 64 | 1.7 s | 37.1 s |
+| 256 (default) | 1.8 s | 15.4 s |
 <!-- span-budget:end -->
 
 The speedup appears once the budget covers about half of the search's working set, so the
@@ -523,7 +523,7 @@ of saxpy against one of them can show other words for the same series. Each case
 versions named above the table.
 
 <!-- compare-libs:start -->
-_Generated 2026-12-15 17:03 UTC by `uv run --no-project --with . --with tslearn --with pyts --with aeon --with sktime --with stumpy --with mpmath python benchmarks/compare_sax_libs.py --update-readme` (saxpy 2.3.0 (e362d13), sktime 1.3.0, tslearn 0.11.0, pyts 0.14.2, aeon 1.7.0, stumpy 1.14.1, Python 3.12.13, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor)._
+_Generated 2026-12-18 07:58 UTC by `uv run --no-project --with . --with tslearn --with pyts --with aeon --with sktime --with stumpy --with mpmath python benchmarks/compare_sax_libs.py --update-readme` (saxpy 2.4.0 (eda0f4e), sktime 1.3.0, tslearn 0.11.0, pyts 0.14.2, aeon 1.7.0, stumpy 1.14.1, scipy 1.18.1, Python 3.12.13, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor)._
 
 | | saxpy | sktime | tslearn | pyts | aeon |
 |---|---|---|---|---|---|
@@ -539,7 +539,7 @@ _Generated 2026-12-15 17:03 UTC by `uv run --no-project --with . --with tslearn 
 | Inverse transform | no | no | yes | no | yes |
 | SAX-VSM | yes | no | no | yes | no |
 | HOT-SAX and RRA discords | yes | no | no | no | no (it has the discord detectors MERLIN, MADRID, DAMP, STOMP and LeftSTAMPi) |
-| Time for 2,000 series of 128 points | 52–55 ms | 1455–1468 ms | 971–1142 ms | 2–3 ms | 4–6 ms |
+| Time for 2,000 series of 128 points | 51–55 ms | 1435–1438 ms | 945–1126 ms | 2–3 ms | 4 ms |
 
 The word rows call sktime `SAX`; tslearn `SymbolicAggregateApproximation` after `TimeSeriesScalerMeanVariance`; pyts `SymbolicAggregateApproximation(strategy="normal")` after `StandardScaler` and `PiecewiseAggregateApproximation`; aeon `SAX(znormalized=False)`. saxpy's brute-force and HOT-SAX discords on ecg0606 (window 100, three discords) are the three windows with the largest nearest-neighbour distance in stumpy's distance profiles under saxpy's exclusion zone (one window; stumpy's default is a quarter of one): the same positions, and distances equal to within 1e-6. Of the 2,200 sliding-window words of ecg0606 (window 100, PAA 4, alphabet 4), 1 differs in pyts (window 1707) and 1 differs in aeon (window 87).
 <!-- compare-libs:end -->
