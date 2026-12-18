@@ -10,6 +10,9 @@ All notable changes to saxpy are documented here. This project adheres to
   now list; macOS runs only the oldest and the newest, 3.10 and 3.15.
 - **Repository:** CI type-checks `benchmarks/` with mypy as well as `saxpy/`. The mypy errors
   it reported are fixed; the scripts do the same work.
+- **Docs:** the README is revised: usage sections under one heading, benchmark tables under
+  Performance, release history reduced to the latest release, statements about the other
+  implementations brought up to date.
 
 ## [2.4.0] — 2026-12-18
 
@@ -78,11 +81,12 @@ All notable changes to saxpy are documented here. This project adheres to
   windows as array operations, with the arithmetic of the per-window code and every sum still
   left to right. The words, their positions and their order are unchanged. On an AMD Ryzen 9
   5950X, on ecg0606 (n = 2,299) and a 20,000-point random walk, the `"unidim"` conversion is
-  13–18× faster; on a 1,000 × 2 series `"independent"` is 17–44× and `"energy"` 35× faster;
-  on Cylinder-Bell-Funnel `cv_error` is 7.5× and `optimize_parameters` about 9× faster, and
-  `train_tfidf` with classification at (60, 8, 6) 2.3×. Peak memory rises by about 1.3 MiB.
-  `"repeat"`, a 2-D series in `"unidim"` and a `znorm_threshold` that is not a `float`
-  (`np.float32`, an int) are converted window by window, as before.
+  13–18× faster (13–16× on the README's four discord series); on a 1,000 × 2 series
+  `"independent"` is 17–44× and `"energy"` 35× faster; on Cylinder-Bell-Funnel `cv_error` is
+  7.5× and `optimize_parameters` about 9× faster, and `train_tfidf` with classification at
+  (60, 8, 6) 2.3×. Peak memory rises by about 1.3 MiB. `"repeat"`, a 2-D series in `"unidim"`
+  and a `znorm_threshold` that is not a `float` (`np.float32`, an int) are converted window by
+  window, as before.
 - **`paa` sums all segments in one array operation** in place of a Python loop over the
   points, with the same weights and the same order of additions, so its values have the same
   bits. A call is 1.15× faster for 100 points to 3 segments and 12× for 1,000 points to 100.
@@ -239,6 +243,9 @@ All notable changes to saxpy are documented here. This project adheres to
 - **Multi-dimensional input:** HOT-SAX (since 2.1.0) and brute force (since 2.0.0) kept the
   smallest per-dimension distance; both now use the whole window. 2-D discords change; 1-D
   results do not (#28).
+  On a 150 × 2 random walk (`np.cumsum(default_rng(4242).standard_normal((150, 2)), axis=0)`,
+  w = 20, PAA 4, alphabet 4, `sax_type="independent"`) 2.0.1 gives (106, 7.535), (8, 6.827),
+  2.1.0 gave (106, 4.117), (25, 3.624), and 2.2.0 gives 2.0.1's discords again.
 - **`train_tfidf`** takes series of different lengths in one class; it raised `ValueError`
   (#42).
 - **`cuts_for_asize`** returns a new array, so a caller's change no longer reaches later
@@ -263,6 +270,9 @@ Audit evidence, with numbers and reproductions: <https://github.com/seninp/saxpy
   NumPy call each, and stops exactly where the one-call-per-neighbour loop stopped. Discords,
   NN distances and distance-call counts are unchanged for every `random_state`; the search is
   1.4--3.8× faster on the README datasets (5.2× on the search phase at n = 35,040).
+  Correction (2.2.0): this holds for 1-D input. On multi-dimensional input the blocked scan
+  kept the smallest per-dimension distance, so 2.1.0's discords differ from 2.0.1's; see the
+  2.2.0 fixes.
 - **RRA** — each `find_discords_rra` call caches the z-normalized (and, where needed,
   PAA-reduced) span for every (start, end, target length) it compares. RRA compared the same
   few thousand spans hundreds of thousands of times and redid the Python-level PAA on every
