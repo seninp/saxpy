@@ -290,7 +290,6 @@ def _distances_in_blocks(series, c_start, c_end, c_znorm, spans, order, znorm_th
         block = min(2 * block, _MAX_BLOCK)
 
 
-# Pythons on which test_shuffle_draws_as_random_shuffle passed in CI
 _SHUFFLE_CHECKED = ((3, 10), (3, 11), (3, 12), (3, 13), (3, 14))
 
 
@@ -307,7 +306,7 @@ def _shuffle(x, rng):
     its own ``shuffle`` or ``_randbelow``, and any Python not in ``_SHUFFLE_CHECKED`` get
     ``rng.shuffle`` itself; an instance's own ``getrandbits`` is called by both paths alike.
     A Python is added to ``_SHUFFLE_CHECKED`` only once ``test_shuffle_draws_as_random_shuffle``
-    passes on it.
+    passes on it in CI.
     """
     if (
         type(rng) is not random.Random

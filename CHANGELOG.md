@@ -6,10 +6,8 @@ All notable changes to saxpy are documented here. This project adheres to
 ## [Unreleased]
 
 ### Other
-- **Repository:** CI also runs the tests on Python 3.14 and 3.15: on Linux and Windows, and on
-  macOS with 3.15 in place of 3.13 as the newest. Python 3.14 was in the list of versions that
-  take RRA's faster shuffle after a local run only; 3.15 still takes `random.Random.shuffle`.
-- The package classifiers list Python 3.14 and 3.15.
+- **Repository:** CI also runs the tests on Python 3.14 and 3.15; macOS runs only the oldest
+  and the newest, 3.10 and 3.15. The package classifiers list both.
 
 ## [2.4.0] — 2026-12-18
 

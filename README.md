@@ -103,7 +103,7 @@ The project uses [uv](https://docs.astral.sh/uv/) for environments and packaging
     $ uv run ruff format      # format
     $ uv run mypy saxpy       # type-check
 
-`uv run --python 3.10 pytest` (or 3.11, 3.12) runs the tests on another supported interpreter;
+`uv run --python 3.10 pytest` (or 3.11 to 3.15) runs the tests on another supported interpreter;
 `uv build` writes a wheel and an sdist to `dist/`; `uv run pre-commit install` enables the
 ruff and mypy hooks.
 
