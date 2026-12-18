@@ -356,7 +356,7 @@ def run(args, aeon: bool) -> None:
             row = {"id": sid, "name": name, "n": len(x), "train_end": train_end, "begin": begin}
             row |= {"end": end, "window": w}
             results = {}
-            if worker is not None:  # the aeon methods run in the child process
+            if worker is not None:  # a worker exists only when aeon is set
                 calls = aeon_calls(x, train_end, w)
                 for key, (_, a, _) in calls.items():
                     ls = a[-1]

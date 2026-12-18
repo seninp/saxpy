@@ -6,11 +6,10 @@ All notable changes to saxpy are documented here. This project adheres to
 ## [Unreleased]
 
 ### Other
-- **Repository:** CI also runs the tests on Python 3.14 and 3.15; macOS runs only the oldest
-  and the newest, 3.10 and 3.15. The package classifiers list both.
-- **Repository:** CI type-checks `benchmarks/` with mypy as well as `saxpy/`. Five errors are
-  fixed without a change in what the scripts do: three in `benchmarks/ucr_anomaly.py` and two
-  in `benchmarks/discord_bench.py`.
+- **Repository:** CI also runs the tests on Python 3.14 and 3.15, which the package classifiers
+  now list; macOS runs only the oldest and the newest, 3.10 and 3.15.
+- **Repository:** CI type-checks `benchmarks/` with mypy as well as `saxpy/`. The mypy errors
+  it reported are fixed; the scripts do the same work.
 
 ## [2.4.0] — 2026-12-18
 
