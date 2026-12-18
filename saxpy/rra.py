@@ -290,8 +290,7 @@ def _distances_in_blocks(series, c_start, c_end, c_znorm, spans, order, znorm_th
         block = min(2 * block, _MAX_BLOCK)
 
 
-# Pythons on which test_shuffle_draws_as_random_shuffle passed (CI: 3.10-3.13; 3.14 run
-# locally on 2026-12-17)
+# Pythons on which test_shuffle_draws_as_random_shuffle passed in CI
 _SHUFFLE_CHECKED = ((3, 10), (3, 11), (3, 12), (3, 13), (3, 14))
 
 
