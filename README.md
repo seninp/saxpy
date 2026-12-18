@@ -37,7 +37,7 @@ Install into a virtual environment:
     source ~/venvs/saxpy/bin/activate    # Windows: ~/venvs/saxpy\Scripts\activate
     python -m pip install -U pip
     pip install saxpy
-    python -c "import saxpy; print(saxpy.__version__)"    # 2.3.0
+    python -c "import saxpy; print(saxpy.__version__)"    # 2.4.0
 
 With [uv](https://docs.astral.sh/uv/), create and activate the venv the same way (or with
 `uv venv`), then run `uv pip install saxpy`; uv also refuses to install outside a virtual
@@ -374,7 +374,7 @@ the search order or `random_state`. The signature:
                           nr_strategy="none", znorm_threshold=0.01, num_discords=2,
                           random_state=0, span_cache_mb=256)
 
-With `nr_strategy="exact"` or `"mindist"`, RRA in 2.3.0 can report a short stretch at the
+With `nr_strategy="exact"` or `"mindist"`, RRA since 2.3.0 can report a short stretch at the
 start or end of the series as a discord: under numerosity reduction a rule occurrence ends at
 the first window of its last word, and a word left outside every rule covers nothing, so such
 stretches get no rule coverage. Use `"none"`, the default, with RRA; see the CHANGELOG's known

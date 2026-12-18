@@ -41,7 +41,7 @@ All notable changes to saxpy are documented here. This project adheres to
   Python 3.15 and later the shuffle is `random.Random.shuffle` itself, until saxpy has been
   checked on that version. The faster shuffle bypasses a `shuffle` or `_randbelow` patched on the
   class `random.Random`, but honours one set on the instance passed in. Peak memory on the
-  README's series rises by 2.2–7.1 MiB, for the arrays of the block being computed and the
+  README's series rises by 2.2–7.2 MiB, for the arrays of the block being computed and the
   search's index of intervals.
 
 ### Other
