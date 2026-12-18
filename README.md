@@ -424,8 +424,8 @@ that brute force finds. The rarest-first search abandons a candidate only once i
 closer than the best discord so far, so the reported discords and their `nn_distance` do not depend
 on the search order or `random_state`.
 
-RRA can report a short stretch at the start or end of the series as a discord: a run of points that
-no rule covers (rule `-1`). It has two causes. A word that no rule holds covers nothing, under any
+RRA can report a stretch that no rule covers (rule `-1`) as a discord, usually a short one at the
+start or end of the series. It has two causes. A word that no rule holds covers nothing, under any
 strategy: on ecg0606 with window 100, PAA 8, alphabet 8 and `"none"`, the first discord is [0, 31).
 Under `"exact"` and `"mindist"` a rule occurrence also ends at the first window of its last word, so
 the points after it get no rule coverage. With window 100, PAA 4, alphabet 4, the two discords under
@@ -625,7 +625,7 @@ SAX via window converts the windows in blocks of 32,768 values, and the arrays o
 add about 1.3 MiB to its peak at every length.
 
 Brute force and HOT-SAX build the same up-front table of z-normalized windows (n × `win` floats,
-26.7 MiB for dutch_power), so their peaks are nearly equal: about 2.3 times the table, because the
+26.7 MiB for dutch_power), so their peaks are nearly equal: 2.2 to 2.5 times the table, because the
 table and the per-window arrays it is built from exist together. Brute force also makes a transposed
 copy of the table, once the per-window arrays are gone. For RRA on the longer series the peak is
 mostly the cache of z-normalized spans, which fills during the search and holds one array per
