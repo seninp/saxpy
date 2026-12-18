@@ -47,7 +47,7 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Type check (mypy)
-        run: uv run mypy saxpy
+        run: uv run mypy saxpy benchmarks
 
       - name: Test (pytest)
         run: uv run pytest --cov=saxpy --cov-report=term-missing --cov-report=xml tests
