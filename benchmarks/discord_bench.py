@@ -39,6 +39,7 @@ import time
 import tracemalloc
 import types
 from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -363,9 +364,9 @@ def main() -> None:
         sax_str = " ".join(by_pos[p] for p in sorted(by_pos))
         row: dict = {"name": name, "n": len(series)}
         row["sax"] = measure_simple(
-            lambda s=series: sax_via_window(s, args.win, args.paa, args.alpha), args
+            partial(sax_via_window, series, args.win, args.paa, args.alpha), args
         )
-        row["repair"] = measure_simple(lambda s=sax_str: str_to_repair_grammar(s), args)
+        row["repair"] = measure_simple(partial(str_to_repair_grammar, sax_str), args)
         for algo in SEARCHES:
             print(f"{name} (n={len(series):,}): {algo} ...", flush=True)
             row[algo] = measure_search(algo, series, args)

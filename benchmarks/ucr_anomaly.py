@@ -311,8 +311,11 @@ def series(data: Path) -> list[tuple]:
 
 
 def result(answer, status, seconds, offset, begin, end) -> dict:
-    start, length = (None, None) if answer is None else (answer[0] + offset, answer[1])
-    p = None if answer is None else start + length // 2
+    if answer is None:
+        start = length = p = None
+    else:
+        start, length = answer[0] + offset, answer[1]
+        p = start + length // 2
     return {
         "p": p,
         "start": start,
@@ -353,7 +356,7 @@ def run(args, aeon: bool) -> None:
             row = {"id": sid, "name": name, "n": len(x), "train_end": train_end, "begin": begin}
             row |= {"end": end, "window": w}
             results = {}
-            if aeon:
+            if worker is not None:  # a worker exists only when aeon is set
                 calls = aeon_calls(x, train_end, w)
                 for key, (_, a, _) in calls.items():
                     ls = a[-1]
