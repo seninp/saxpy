@@ -112,6 +112,7 @@ def test_result_scores_the_centre_of_the_answer_in_the_whole_series(found, p, ok
     res = u.result(found, status, 1.0, 1000, 1500, 1510)
     assert (res["p"], res["correct"], res["status"]) == (p, ok, status)
     assert res["start"] == (None if found is None else found[0] + 1000)
+    assert res["length"] == (None if found is None else found[1])
 
 
 # ---- the tables ----
