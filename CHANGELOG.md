@@ -5,6 +5,8 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+## [2.4.0] — 2026-12-18
+
 ### Performance
 - **SAX-VSM classification computes each class's norm once per test set,** not once per test
   series: `train_tfidf` with `classification_accuracy` on Cylinder-Bell-Funnel (30 train, 900
@@ -20,8 +22,9 @@ All notable changes to saxpy are documented here. This project adheres to
   code.
 - **`cv_error` converts each training series to its word bag once per call** instead of once per
   fold, and computes the class norms once per fold: leave-one-out `cv_error` on CBF is 4.0×
-  faster, 5-fold 3.8×, and `optimize_parameters` (`max_iter=10`) 2.3× (1.33 s where it took
-  3.10 s), with the same evaluations and the same result. A floating-point warning from
+  faster and 5-fold 3.8× (measured for this change), and `optimize_parameters` (`max_iter=10`)
+  2.4× (1.27 s where it took 3.02 s on an AMD Ryzen 9 5950X, measured on the code released as
+  2.4.0), with the same evaluations and the same result. A floating-point warning from
   converting a series is now issued once per series per call, not once per fold that uses it.
 - **RRA computes its random-order distances in NumPy blocks** and replays the one-at-a-time
   early-abandon loop over each block, so it stops at the same distance and counts the same
@@ -31,13 +34,19 @@ All notable changes to saxpy are documented here. This project adheres to
   counts and the state of a `random.Random` passed in are those of 2.3.0, under NumPy 2.5.5,
   1.26.4 and 1.22.4. A block that meets a floating-point condition is computed again one
   distance at a time, so an `np.seterr` setting gives the warnings and errors of 2.3.0.
-  Per-discord search time on an Apple M5 Max, at the README settings (w = 100, PAA 4, alphabet 4,
-  two discords): ecg0606 1.2×, stdb_308 1.5×, mitdbx_108 1.7× and dutch_power 1.8× faster (1.1×,
-  1.3×, 1.3× and 1.4× without the faster shuffle). On Python 3.15 and later the shuffle is
-  `random.Random.shuffle` itself, until saxpy has been checked on that version. Peak memory rises
-  by 2.2–7.1 MiB, for the arrays of the block being computed and the search's index of intervals.
+  Per-discord search time at the README settings (w = 100, PAA 4, alphabet 4, two discords), best
+  of 6 runs alternating with 2.3.0 on an AMD Ryzen 9 5950X: ecg0606 1.2×, stdb_308 1.5×,
+  mitdbx_108 1.7× and dutch_power 1.8× faster (dutch_power 15.5 s where it took 28.5 s). An Apple
+  M5 Max gives the same ratios, and 1.1×, 1.3×, 1.3× and 1.4× without the faster shuffle. On
+  Python 3.15 and later the shuffle is `random.Random.shuffle` itself, until saxpy has been
+  checked on that version. The faster shuffle bypasses a `shuffle` or `_randbelow` patched on the
+  class `random.Random`, but honours one set on the instance passed in. Peak memory on the
+  README's series rises by 2.2–7.2 MiB, for the arrays of the block being computed and the
+  search's index of intervals.
 
 ### Other
+- **Repository:** CI also runs the tests at the dependency floor: NumPy 1.22, scipy 1.9 and
+  scikit-learn 1.4.2.
 - `classify_series`, `classification_accuracy` and `cv_error` no longer call
   `saxpy.saxvsm.cosine_distance`, so replacing that function does not affect them, and
   `saxpy.saxvsm_optimize` no longer imports `cosine_distance` or `manyseries_to_wordbag`.
@@ -49,6 +58,11 @@ All notable changes to saxpy are documented here. This project adheres to
 - **Docs:** a README section reports discord discovery on the UCR Time Series Anomaly Archive
   by RRA, HOT-SAX, three one-line detectors and aeon's MERLIN and MADRID, one answer a series;
   `benchmarks/ucr_anomaly.py` runs the benchmark and generates its table.
+
+### Known issue
+- **RRA with `nr_strategy="exact"` or `"mindist"` still often misses the discord,** for the
+  reason given under 2.3.0. 2.4.0 does not change it; the fix described there is planned for
+  January 2027. Use `"none"` (the default) with RRA.
 
 ## [2.3.0] — 2026-12-15
 

@@ -37,7 +37,7 @@ Install into a virtual environment:
     source ~/venvs/saxpy/bin/activate    # Windows: ~/venvs/saxpy\Scripts\activate
     python -m pip install -U pip
     pip install saxpy
-    python -c "import saxpy; print(saxpy.__version__)"    # 2.3.0
+    python -c "import saxpy; print(saxpy.__version__)"    # 2.4.0
 
 With [uv](https://docs.astral.sh/uv/), create and activate the venv the same way (or with
 `uv venv`), then run `uv pip install saxpy`; uv also refuses to install outside a virtual
@@ -374,7 +374,7 @@ the search order or `random_state`. The signature:
                           nr_strategy="none", znorm_threshold=0.01, num_discords=2,
                           random_state=0, span_cache_mb=256)
 
-With `nr_strategy="exact"` or `"mindist"`, RRA in 2.3.0 can report a short stretch at the
+With `nr_strategy="exact"` or `"mindist"`, RRA can report a short stretch at the
 start or end of the series as a discord: under numerosity reduction a rule occurrence ends at
 the first window of its last word, and a word left outside every rule covers nothing, so such
 stretches get no rule coverage. Use `"none"`, the default, with RRA; see the CHANGELOG's known
@@ -391,15 +391,15 @@ for every setting; only time and memory change.
 checks that each budget finds the same discords:
 
 <!-- span-budget:start -->
-_Generated 2026-12-15 16:51 UTC by `uv run python benchmarks/span_budget.py --data-dir <GI test-data> --update-readme` (saxpy 2.3.0 (001f075), Python 3.12.13, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor; win=100, paa=4, alphabet=4, 2 discords, random_state=0, best of 3)._
+_Generated 2026-12-18 07:54 UTC by `uv run python benchmarks/span_budget.py --data-dir <GI test-data> --update-readme` (saxpy 2.4.0 (eda0f4e), Python 3.12.13, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor; win=100, paa=4, alphabet=4, 2 discords, random_state=0, best of 3)._
 
 | `span_cache_mb` | stdb_308 search | dutch_power search |
 |---|---:|---:|
-| 0 (off) | 12.0 s | 96.0 s |
-| 8 | 4.2 s | 92.2 s |
-| 16 | 2.8 s | 87.2 s |
-| 64 | 2.8 s | 64.9 s |
-| 256 (default) | 2.8 s | 29.3 s |
+| 0 (off) | 8.8 s | 61.7 s |
+| 8 | 2.9 s | 58.4 s |
+| 16 | 1.7 s | 53.4 s |
+| 64 | 1.7 s | 37.1 s |
+| 256 (default) | 1.8 s | 15.4 s |
 <!-- span-budget:end -->
 
 The speedup appears once the budget covers about half of the search's working set, so the
@@ -523,7 +523,7 @@ of saxpy against one of them can show other words for the same series. Each case
 versions named above the table.
 
 <!-- compare-libs:start -->
-_Generated 2026-12-15 17:03 UTC by `uv run --no-project --with . --with tslearn --with pyts --with aeon --with sktime --with stumpy --with mpmath python benchmarks/compare_sax_libs.py --update-readme` (saxpy 2.3.0 (e362d13), sktime 1.3.0, tslearn 0.11.0, pyts 0.14.2, aeon 1.7.0, stumpy 1.14.1, Python 3.12.13, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor)._
+_Generated 2026-12-18 07:58 UTC by `uv run --no-project --with . --with tslearn --with pyts --with aeon --with sktime --with stumpy --with mpmath python benchmarks/compare_sax_libs.py --update-readme` (saxpy 2.4.0 (eda0f4e), sktime 1.3.0, tslearn 0.11.0, pyts 0.14.2, aeon 1.7.0, stumpy 1.14.1, scipy 1.18.1, Python 3.12.13, NumPy 2.5.5, AMD Ryzen 9 5950X 16-Core Processor)._
 
 | | saxpy | sktime | tslearn | pyts | aeon |
 |---|---|---|---|---|---|
@@ -539,7 +539,7 @@ _Generated 2026-12-15 17:03 UTC by `uv run --no-project --with . --with tslearn 
 | Inverse transform | no | no | yes | no | yes |
 | SAX-VSM | yes | no | no | yes | no |
 | HOT-SAX and RRA discords | yes | no | no | no | no (it has the discord detectors MERLIN, MADRID, DAMP, STOMP and LeftSTAMPi) |
-| Time for 2,000 series of 128 points | 52–55 ms | 1455–1468 ms | 971–1142 ms | 2–3 ms | 4–6 ms |
+| Time for 2,000 series of 128 points | 51–55 ms | 1435–1438 ms | 945–1126 ms | 2–3 ms | 4 ms |
 
 The word rows call sktime `SAX`; tslearn `SymbolicAggregateApproximation` after `TimeSeriesScalerMeanVariance`; pyts `SymbolicAggregateApproximation(strategy="normal")` after `StandardScaler` and `PiecewiseAggregateApproximation`; aeon `SAX(znormalized=False)`. saxpy's brute-force and HOT-SAX discords on ecg0606 (window 100, three discords) are the three windows with the largest nearest-neighbour distance in stumpy's distance profiles under saxpy's exclusion zone (one window; stumpy's default is a quarter of one): the same positions, and distances equal to within 1e-6. Of the 2,200 sliding-window words of ecg0606 (window 100, PAA 4, alphabet 4), 1 differs in pyts (window 1707) and 1 differs in aeon (window 87).
 <!-- compare-libs:end -->
@@ -647,9 +647,9 @@ rows as real-world cost at that scale, not as a controlled scaling curve. Measur
 Ryzen 9 5950X (one core, Python 3.13, NumPy 2.5) with a standalone benchmark harness. The
 HOT-SAX timings include the blocked random-phase scan and the RRA timings the span cache, both
 new in 2.1.0 (see [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md)).
-The tables were measured on 2026-12-15 on the changes released as 2.3.0: one benchmark
+The tables were measured on 2026-12-17 on the changes released as 2.4.0: one benchmark
 process at a time (each discord timing in a process of its own), pinned to one core with
-single-threaded BLAS, and each run started at a 1-minute load average below 2 (it was 0.4–1.6).
+single-threaded BLAS, and each run started at a 1-minute load average below 2 (it was 1.0–1.6).
 
 ### Count distance calls, not seconds
 
@@ -663,13 +663,13 @@ Python the cost of one distance depends far more on how it is computed than on t
 |---|---:|
 | brute force: a whole row of distances in one vectorized NumPy call | ~0.04–0.1 µs |
 | HOT-SAX: same-word neighbours one Python-level call each, the rest in growing blocks of one NumPy call | ~0.7–2 µs |
-| RRA: variable-length spans, one Python-level call each; each span z-normalized and PAA-reduced once, then cached | ~5–8 µs |
+| RRA: variable-length spans, each z-normalized and PAA-reduced once, then cached; same-rule neighbours one Python-level call each, the rest in growing blocks of one NumPy call | ~3–5 µs |
 
-That spread of up to about 200× per distance is larger than the differences between the
+That spread of up to about 100× per distance is larger than the differences between the
 algorithms at these sizes, so wall-clock time ranks implementation styles rather than
 algorithms. At n = 21,600, for example, RRA computes 0.12% of brute force's distances but takes
-about 20% of its search time (9.0 s vs 43.7 s). The per-distance figures and these ratios are
-rounded to one significant digit.
+about 10% of its search time (5.2 s vs 42.7 s). The per-distance figures, the 100× and the 10%
+are rounded to one significant digit.
 Compare algorithms by distance calls; use wall-clock time to estimate how long a job takes in
 saxpy.
 
@@ -694,44 +694,55 @@ over the SAX word string, not the raw series.
 
 | n | dataset | SAX via window | RePair | brute-force search | HOT-SAX search | RRA search |
 |------:|------------|------:|------:|------:|------:|------:|
-| 2,299 | ecg0606 | 0.004 | 0.006 | 0.90 | 0.08 | 0.21 |
-| 5,400 | stdb_308 | 0.009 | 0.016 | 3.31 | 1.02 | 2.67 |
-| 21,600 | mitdbx_108 | 0.032 | 0.090 | 43.66 | 1.12 | 9.00 |
-| 35,040 | dutch_power | 0.052 | 0.168 | 108.39 | 5.00 | 28.37 |
+| 2,299 | ecg0606 | 0.004 | 0.006 | 0.89 | 0.08 | 0.17 |
+| 5,400 | stdb_308 | 0.009 | 0.016 | 3.24 | 1.02 | 1.73 |
+| 21,600 | mitdbx_108 | 0.033 | 0.090 | 42.66 | 1.11 | 5.24 |
+| 35,040 | dutch_power | 0.053 | 0.169 | 103.77 | 4.93 | 15.51 |
 | | *prep, all four lengths* | | | *0.01–0.22* | *0.02–0.27* | *0.02–0.37* |
 
 Every cell, and the `span_cache_mb=0` figures below, comes from the same session under the
-load rules above. The other cells varied by at most 4% between runs and brute force by up to
-16%: its three dutch_power runs took 108.6, 118.1 and 126.0 s (prep plus search).
+load rules above. Brute force varied by up to 20% between runs: its three dutch_power runs took
+104.0, 107.6 and 124.6 s (prep plus search). Every other cell varied by at most 4%, except one
+of six RePair runs on mitdbx_108 (0.116 s against 0.090–0.091 s).
 
 **Peak memory, MiB above baseline (`tracemalloc`):**
 
 | n | dataset | SAX via window | RePair | brute-force | HOT-SAX | RRA |
 |------:|------------|------:|------:|------:|------:|------:|
-| 2,299 | ecg0606 | 1.4 | 0.8 | 3.9 | 4.2 | 5.9 |
-| 5,400 | stdb_308 | 1.4 | 2.0 | 9.4 | 9.1 | 15.7 |
-| 21,600 | mitdbx_108 | 1.7 | 7.2 | 38.0 | 36.1 | 66.6 |
-| 35,040 | dutch_power | 1.9 | 11.5 | 62.2 | 58.7 | 114.2 |
+| 2,299 | ecg0606 | 1.4 | 0.8 | 3.9 | 4.2 | 8.1 |
+| 5,400 | stdb_308 | 1.4 | 2.0 | 9.4 | 9.1 | 18.4 |
+| 21,600 | mitdbx_108 | 1.7 | 7.2 | 38.0 | 36.1 | 71.8 |
+| 35,040 | dutch_power | 1.9 | 11.5 | 62.2 | 58.7 | 121.3 |
 
 SAX via window converts the windows in blocks of 32,768 values, and the arrays of one block
 add about 1.3 MiB to its peak at every length.
 
-For brute force and HOT-SAX the peak is the up-front table of z-normalized windows (about
-n × `win` floats, built once before the search), which is why the two are nearly equal. For RRA
-it is the cache of z-normalized spans, which fills during the search and holds one array per
-distinct (span, compared length) pair. It is capped by `span_cache_mb` (default 256 MiB, so
-none of these rows hits the cap). With `span_cache_mb=0` RRA keeps no cache: its peak is then
-1.9 MiB on ecg0606 and 3.4 MiB on stdb_308 (the two longer rows were not measured), and its
-search runs about 17–27 µs per distance, 3–5× slower. (The 6.6–8.8× in "What's new" compares 2.1.0 with 2.0.1.)
+For brute force and HOT-SAX the peak is the up-front table of z-normalized windows (about n ×
+`win` floats, built once before the search), which is why the two are nearly equal. For RRA on the
+longer series it is mostly the cache of z-normalized spans, which fills during the search and
+holds one array per distinct (span, compared length) pair; the arrays of the distance block being
+computed and the search's index of intervals add 2–7 MiB. The cache is capped by `span_cache_mb`
+(default 256 MiB, so none of these rows hits the cap). With `span_cache_mb=0` RRA keeps no cache:
+its peak is then 4.9 MiB on ecg0606 and 7.0 MiB on stdb_308 (the two longer rows were not
+measured), and its search runs about 16 µs per distance, 3–5× slower. (The 6.6–8.8× in "What's
+new" compares 2.1.0 with 2.0.1.)
 
 **SAX-VSM (Cylinder-Bell-Funnel, 30 train / 900 test; wall-clock best of 3):**
 
 | operation | wall-clock | peak memory |
 |-----------|-----------:|------------:|
-| `train_tfidf` + `classification_accuracy` (all 900 test series) | 1.2 s | 1.5 MiB |
-| `optimize_parameters` (`max_iter=10`, leave-out CV) | 3.0 s | 1.8 MiB |
+| `train_tfidf` + `classification_accuracy` (all 900 test series) | 0.18 s | 1.5 MiB |
+| `optimize_parameters` (`max_iter=10`, leave-out CV) | 1.3 s | 1.6 MiB |
 
 ## What's new
+
+**2.4.0** (December 2026, [PyPI](https://pypi.org/project/saxpy/)): faster RRA and SAX-VSM, with
+the results of 2.3.0.
+
+  * RRA computes its random-order distances in NumPy blocks: its discord search is 1.2–1.8× faster on the README's discord series (AMD Ryzen 9 5950X).
+  * SAX-VSM computes each class's norm once per test set, and `cv_error` converts each training series once per call: classification on Cylinder-Bell-Funnel is about 7× faster and `optimize_parameters` 2.4× (AMD Ryzen 9 5950X).
+  * A new section reports discord discovery on the UCR anomaly archive by RRA, HOT-SAX, three one-line detectors and aeon's MERLIN and MADRID; `benchmarks/ucr_anomaly.py` regenerates its table from result files in the repository.
+  * `cv_error` issues a floating-point warning once per series per call, not once per fold, and replacing `cosine_distance` no longer affects SAX-VSM classification; the CHANGELOG lists these and a class-level patch of `random.Random.shuffle` that RRA's faster shuffle bypasses.
 
 **2.3.0** (December 2026, [PyPI](https://pypi.org/project/saxpy/)): faster SAX conversion, with
 the results of 2.2.0.
