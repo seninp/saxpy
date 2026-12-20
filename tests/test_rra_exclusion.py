@@ -74,7 +74,7 @@ def _exhaustive(x, intervals, k):
     return found
 
 
-@pytest.mark.parametrize("seed, nr", [(3, "none"), (4, "mindist"), (14, "none")])
+@pytest.mark.parametrize("seed, nr", [(3, "none"), (90, "mindist"), (14, "none")])
 def test_three_discords_equal_exhaustive_search(monkeypatch, seed, nr):
     """Also pins the zone itself: [start - length, end), neither win_size wide nor one
     point short at the end."""
@@ -86,10 +86,10 @@ def test_three_discords_equal_exhaustive_search(monkeypatch, seed, nr):
 
 
 def test_tie_goes_to_the_first_candidate():
-    """[35, 66) and [78, 109) have the same NN distance; the first in RRA's candidate order
-    is reported first, and the other next."""
-    found = find_discords_rra(_walk(4, 300), 30, 4, 4, "exact", 0.01, 3)
-    assert [(d.start, d.end) for d in found] == [(144, 175), (35, 66), (78, 109)]
+    """[55, 89) and [139, 171) are each other's nearest neighbour, at the same distance; the
+    first in RRA's candidate order is reported first, and the other next."""
+    found = find_discords_rra(_walk(5, 300), 30, 4, 4, "exact", 0.01, 3)
+    assert [(d.start, d.end) for d in found] == [(263, 297), (55, 89), (139, 171)]
     assert found[1].nn_distance == found[2].nn_distance
 
 
@@ -127,16 +127,29 @@ def test_ecg0606_three_discords():
 
 
 def test_zone_end_in_the_random_phase():
-    """R's set.seed(30) walk (cumsum(rnorm(200)), 17 digits). In the random phase an interval
-    starting at the candidate's end is a neighbour: a zone one point wider (start <=
-    mark_end) gives a third discord of [175, 196) at 0.21700. jmotif-R with the
-    exclusion-zone rule gives these three discords, distance bits included."""
+    """In the random phase an interval starting at the candidate's end is a neighbour: a
+    zone one point wider (start <= mark_end) reports [142, 163) at 0.24133. The pins are
+    saxpy's own; no other implementation was run on this walk."""
+    found = find_discords_rra(_walk(53), 20, 3, 3, "none", 0.01, 3)
+    assert [(d.start, d.end, d.nn_distance) for d in found] == [
+        (37, 58, 0.24386413105465374),
+        (142, 163, 0.22966486748134324),
+        (13, 34, 0.1935886924071049),
+    ]
+
+
+def test_r_walk_without_its_short_end_stretch():
+    """R's set.seed(30) walk (cumsum(rnorm(200)), 17 digits). jmotif-R 1.4.0 and saxpy 2.4.0
+    give a third discord of [173, 194) at 0.20214: the nearest neighbour of [175, 196) was
+    [196, 200), a zero-coverage stretch at the end, shorter than the window, which is no
+    longer an interval (ruling 2026-12-15). It used to pin the zone end, as the test above
+    does now."""
     x = np.array(Path(__file__).with_name("r_walk_seed30.txt").read_text().split(), dtype=float)
     found = find_discords_rra(x, 20, 3, 3, "none", 0.01, 3)
     assert [(d.start, d.end, d.nn_distance) for d in found] == [
         (49, 72, 0.30672189101258995),
         (73, 94, 0.26663596698604336),
-        (173, 194, 0.20213924673041647),
+        (175, 196, 0.21699613425240052),
     ]
 
 
