@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import signal
 import sys
 import time
 from fractions import Fraction
@@ -17,6 +18,18 @@ from saxpy import ecg0606_path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "benchmarks"))
 import density_ucr as d  # noqa: E402
 import ucr_anomaly as u  # noqa: E402
+
+# ucr_anomaly.timed, which sets the time limit of a call, needs SIGALRM; Windows has none, so
+# `density_ucr.py run` needs a Unix ("report" does not)
+needs_alarm = pytest.mark.skipif(
+    not hasattr(signal, "SIGALRM"),
+    reason="the benchmark's time limit uses SIGALRM, which this platform lacks",
+)
+
+
+def test_the_alarm_tests_skip_only_where_there_is_no_alarm() -> None:
+    # fails if the mark is edited to skip the three tests everywhere, or nowhere
+    assert needs_alarm.mark.args == (not hasattr(signal, "SIGALRM"),)
 
 
 def with_curves(monkeypatch, curves: dict) -> None:
@@ -272,6 +285,7 @@ def archive(tmp_path: Path) -> Path:
     return data
 
 
+@needs_alarm
 def test_run_appends_a_row_a_series_shortest_first_and_resumes(archive, tmp_path, capsys) -> None:
     out = tmp_path / "out.jsonl"
     d.main(["run", "--data", str(archive), "--out", str(out), "--limit", "1"])
@@ -306,6 +320,7 @@ def test_run_appends_a_row_a_series_shortest_first_and_resumes(archive, tmp_path
     assert len(out.read_text().splitlines()) == 3
 
 
+@needs_alarm
 def test_a_method_without_an_answer_is_recorded_as_such_and_is_wrong(
     archive, tmp_path, monkeypatch
 ) -> None:
@@ -316,6 +331,7 @@ def test_a_method_without_an_answer_is_recorded_as_such_and_is_wrong(
     assert (result["status"], result["correct"], result["p"]) == ("no answer", False, None)
 
 
+@needs_alarm
 def test_one_series_takes_the_window_from_the_prefix_and_keeps_each_status(
     archive, monkeypatch
 ) -> None:
