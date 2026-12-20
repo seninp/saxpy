@@ -30,6 +30,8 @@ benchmarks/*
 !benchmarks/span_budget.py
 !benchmarks/compare_sax_libs.py
 !benchmarks/ucr_anomaly.py
+!benchmarks/rule_density.py
+!benchmarks/density_ucr.py
 # the inputs of the README's UCR anomaly block, which a test regenerates
 !benchmarks/results/
 benchmarks/results/*
