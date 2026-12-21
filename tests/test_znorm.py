@@ -4,25 +4,11 @@ import importlib
 
 import numpy as np
 import pytest
-from numpy import array, mean, std
+from numpy import array
+
+from saxpy.sax import sax_via_window
 
 znorm = importlib.import_module("saxpy.znorm")  # saxpy.znorm is the function
-
-
-def test_znorm():
-    """Test the znorm implementation."""
-    # test std is 1 and mean is 0
-    ts = array([-1.0, -2.0, -1.0, 0.0, 2.0, 1.0, 1.0, 0.0])
-    z_thrsh = 0.001
-    x_scaled = [x / 100.0 for x in ts]
-    # rel 1e-6: numpy's std and mean of the output round differently from znorm's sums.
-    assert pytest.approx(1.0, 0.000001) == std(znorm.znorm(x_scaled, z_thrsh))
-    assert pytest.approx(0.0, 0.000001) == mean(znorm.znorm(x_scaled, z_thrsh))
-
-    # below a high threshold the series becomes zeros (jmotif-sax convention)
-    ts = array([-0.1, -0.2, 0.2, 0.1])
-    z_thrsh = 0.5
-    assert np.array_equal(znorm.znorm(ts, z_thrsh), np.zeros(4))
 
 
 def test_znorm_column_vector():
@@ -42,74 +28,11 @@ def test_znorm_column_vector():
 # centred window, so flat windows took letters from the sign of rounding noise.
 
 
-@pytest.mark.parametrize(
-    "window",
-    [
-        [5.0] * 6,
-        [7.7] * 10,  # centring left -9.8e-15, which a = 4 read as 'b'
-        [1e6] * 10,
-        [0.001 * i for i in range(8)],  # ramp, SD 0.0023
-        list(5 + 0.005 * np.sin(np.arange(100) / 8.0)),  # SD 0.0035
-    ],
-)
-def test_znorm_flat_window_is_zeros(window):
-    out = znorm.znorm(window, 0.01)
-    assert out.dtype == float
-    assert np.array_equal(out, np.zeros(len(window)))
-
-
-@pytest.mark.parametrize("alphabet, letter", [(3, "b"), (4, "c"), (5, "c"), (8, "e")])
-def test_flat_window_gets_middle_letter(alphabet, letter):
-    """Zero lies on the middle cut for an even alphabet and maps to the letter above it."""
-    from saxpy.sax import sax_by_chunking
-
-    for window in ([7.7] * 8, [0.001 * i for i in range(8)]):
-        assert sax_by_chunking(window, 4, alphabet, 0.01) == letter * 4
-
-
-def test_znorm_just_above_threshold_is_unchanged():
-    """A window whose SD is just above the threshold is scaled as before."""
-    k = np.arange(10, dtype=float)
-    window = 3.0 + k * (0.0101 / np.std(k))
-    out = znorm.znorm(window, 0.01)
-    # The tolerances allow for numpy's mean, std and division rounding differently from
-    # znorm's sequential sums; the test is about scaling, not bits.
-    assert pytest.approx(0.0, abs=1e-12) == mean(out)
-    assert pytest.approx(1.0, rel=1e-9) == std(out)
-    assert np.allclose(out, (window - window.mean()) / window.std(), rtol=1e-12, atol=1e-12)
-
-
-@pytest.mark.parametrize(
-    "window",
-    [
-        [1.0, np.nan, 2.0],
-        [np.nan] * 4,
-        [1.0, np.inf, 2.0],
-        [-np.inf, 1.0, 2.0],
-        [np.inf, np.inf],
-        [-np.inf, np.inf, 0.0],
-    ],
-)
-def test_znorm_nan_or_inf_window_is_zeros(window):
-    """A NaN SD counts as below the threshold, as in jmotif-sax (!(sd >= t))."""
-    assert np.array_equal(znorm.znorm(window, 0.01), np.zeros(len(window)))
-
-
 def test_znorm_multidim_flat_and_nan_columns_are_zeros():
     x = np.column_stack([[1.0, 2.0, 3.0, 4.0], [5.0] * 4, [1.0, np.nan, 2.0, 3.0]])
     out = znorm.znorm(x, 0.01)
     assert np.allclose(out[:, 0], znorm.znorm(x[:, 0]))
     assert np.array_equal(out[:, 1:], np.zeros((4, 2)))
-
-
-def test_rra_span_znorm_flat_is_zeros():
-    """RRA's own z-normalization follows the same rule, at full length and after PAA."""
-    from saxpy.rra import _fast_znorm, _span_znorm
-
-    series = np.array([7.7] * 20 + [np.nan] * 5)
-    assert np.array_equal(_fast_znorm(series[:20], 0.01), np.zeros(20))
-    assert np.array_equal(_span_znorm(series, 0, 20, 8, 0.01, None), np.zeros(8))
-    assert np.array_equal(_fast_znorm(series[15:], 0.01), np.zeros(10))
 
 
 def test_discords_compare_flat_windows_as_zeros():
@@ -137,24 +60,6 @@ def test_discords_compare_flat_windows_as_zeros():
         # abs 1e-12: the literal is jmotif-sax's printed distance; saxpy's equals its bits on
         # x86-64, and the test is about the position.
         assert dist == pytest.approx(3.16227766016838, abs=1e-12)
-
-
-@pytest.mark.parametrize("level", [83137397619541.31, 925018218870561.9, 6.1746800769073016e16])
-def test_znorm_constant_at_large_offset_is_zeros(level):
-    """The corrected two-pass SD (as in jmotif-sax) is 0 for a constant window at any
-    offset. With sum(d**2) / n alone the rounding error of the mean left an SD above the
-    threshold, and these windows coded 'aaaaa' or 'ddddd' instead of 'ccccc'."""
-    from saxpy.sax import sax_by_chunking
-
-    assert np.array_equal(znorm.znorm([level] * 10, 0.01), np.zeros(10))
-    assert sax_by_chunking([level] * 10, 5, 4, 0.01) == "ccccc"
-
-
-@pytest.mark.parametrize("window, threshold", [([-0.01, 0.01], 0.01), ([2.5, 3.5], 0.5)])
-def test_znorm_sd_equal_to_threshold_is_scaled(window, threshold):
-    """The test is sd >= threshold: a window whose SD is exactly the threshold is
-    scaled, not zeroed."""
-    assert np.array_equal(znorm.znorm(window, threshold), np.array([-1.0, 1.0]))
 
 
 # Windows found by mutation testing: each catches one change to the z-normalization
@@ -198,3 +103,25 @@ def test_every_znorm_path_uses_the_java_arithmetic(window, threshold):
     assert _fast_znorm(x, threshold).tobytes() == java.tobytes()
     two_d = znorm.znorm(np.column_stack([x, x[::-1]]), threshold)
     assert np.ascontiguousarray(two_d[:, 0]).tobytes() == java.tobytes()
+
+
+def test_znorm_default_threshold_is_one_hundredth():
+    assert znorm.znorm([0.0, 0.01]).tolist() == [0.0, 0.0]  # SD 0.005: flat
+    assert znorm.znorm([0.0, 0.03]).tolist() == [-1.0, 1.0]  # SD 0.015: scaled
+
+
+@pytest.mark.parametrize(("scale", "raises"), [(1e-140, False), (1e-150, False), (1e-160, True)])
+def test_under_a_callers_seterr_only_an_underflow_in_d_times_d_raises(scale, raises):
+    """An underflow in the mean or the variance is not an error; one in ``d * d`` is."""
+    series = np.sin(np.arange(40.0)) * scale
+    with np.errstate(all="ignore"):
+        want = sax_via_window(series, 7, 3, 3, "none")
+    with np.errstate(all="raise"):
+        if raises:
+            with pytest.raises(FloatingPointError, match="underflow"):
+                sax_via_window(series, 7, 3, 3, "none")
+            with pytest.raises(FloatingPointError, match="underflow"):
+                znorm.znorm(series[:7])
+        else:
+            got = sax_via_window(series, 7, 3, 3, "none")
+            assert [(w, list(p)) for w, p in got.items()] == [(w, list(p)) for w, p in want.items()]

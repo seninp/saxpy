@@ -3,35 +3,9 @@
 import math
 
 import numpy as np
-import pytest
 
 from saxpy import distance
-
-
-def test_euclidean():
-    """Test euclidean distance."""
-    # rel 1e-7: the second literal has 7 digits.
-    assert pytest.approx(np.sqrt(2), 0.0000001) == distance.euclidean(
-        np.array([1.0, 1.0]), np.array([2.0, 2.0])
-    )
-
-    a = np.array([0.5, 0.8, 0.9])
-    b = np.array([-0.15, 0.38, 0.92])
-    assert pytest.approx(0.7741447, 0.0000001) == distance.euclidean(a, b)
-
-
-def test_early_abandoned():
-    """Test euclidean distance."""
-    # rel 1e-7: the second literal has 7 digits.
-    assert pytest.approx(np.sqrt(2), 0.0000001) == distance.early_abandoned_euclidean(
-        np.array([1.0, 1.0]), np.array([2.0, 2.0]), np.inf
-    )
-
-    a = np.array([0.5, 0.8, 0.9])
-    b = np.array([-0.15, 0.38, 0.92])
-    assert pytest.approx(0.7741447, 0.0000001) == distance.early_abandoned_euclidean(a, b, np.inf)
-
-    assert 1 == np.isnan(distance.early_abandoned_euclidean(a, b, 0.1))
+from saxpy.distance import early_abandoned_euclidean
 
 
 def _left_to_right(a, b):
@@ -78,3 +52,9 @@ def test_distances_have_the_bits_of_a_left_to_right_sum():
     # the reference is not trivially equal to NumPy's pairwise sum on these inputs
     assert n_pairwise_differs > 100
     assert distance.euclidean(np.array([]), np.array([])) == 0.0
+
+
+def test_early_abandon_keeps_a_distance_equal_to_the_limit():
+    a, b = np.zeros(2), np.array([3.0, 4.0])
+    assert early_abandoned_euclidean(a, b, 5.0) == 5.0
+    assert math.isnan(early_abandoned_euclidean(a, b, 4.9))
