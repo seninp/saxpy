@@ -22,9 +22,13 @@ All notable changes to saxpy are documented here. This project adheres to
 - With both changes RRA can return fewer discords, or none. Most often the missing discord is a
   short end stretch, which is now neither a candidate nor a neighbour. Under numerosity reduction
   a rule interval less often has an interval of its length that starts outside its exclusion
-  zone, and only such rule intervals are candidates. In the search, uncovered stretches keep their
-  order among themselves, but an exact tie in nearest-neighbour distance between one of them and a
-  rule interval can break the other way.
+  zone, and only such rule intervals are candidates.
+- **RRA: on an exact tie in nearest-neighbour distance between a stretch that no rule covers and a
+  rule interval, the stretch ranks first,** with either grammar, as in GrammarViz and jmotif-R
+  (ruling 2026-12-21). saxpy kept whichever its rarest-first order reached first, which could be
+  the rule interval. Results change only on such a tie; up to the tie, the search visits the
+  candidates in the same order and computes the same distances. Of 9,900 RePair configurations
+  compared with jmotif-R's master (d6d02db), 75 differed and none differ now.
 - **`str_to_repair_grammar`: a rule's `rule_string` is its right-hand side,** the digram the rule
   replaces (`'R3 bac'`). It was the rule's own name (`'R4'`); that is `f"R{rule.rule_id}"`. R0's
   `rule_string` and every rule's expansion, occurrences and intervals are those of 2.4.0. The
@@ -41,12 +45,9 @@ All notable changes to saxpy are documented here. This project adheres to
   and Pavel Senin.
 - **`find_discords_rra(..., grammar="sequitur")`** takes its candidates from a Sequitur grammar,
   as GrammarViz does by default. On the 11 settings compared it returns the discords of
-  GrammarViz's master after 3.1.0 (2d00ae8): the same spans, rule numbers and distances. On an
-  exact tie in nearest-neighbour distance between a stretch no rule covers and a rule interval,
-  GrammarViz ranks the stretch first; saxpy keeps the one its rarest-first order reaches first,
-  which can be the rule interval, as on its RePair path. Of 1,269 settings compared, 2 differ from
-  GrammarViz when 3 to 5 discords are asked for, and 9 when 10 are; every difference is such a
-  tie. The default, `grammar="repair"`, gives the results it gave without the argument.
+  GrammarViz's master after 3.1.0 (2d00ae8): the same spans, rule numbers and distances. It also
+  returns GrammarViz's discords on each of 1,269 settings at 10 discords and 552 more at 2, 3
+  and 10. The default, `grammar="repair"`, gives the results it gave without the argument.
 - **`GrammarRule`** is the class of a rule of either grammar. `RepairRule` is kept as another
   name for it.
 

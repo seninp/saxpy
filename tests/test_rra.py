@@ -318,3 +318,101 @@ def test_normalized_distance_is_summed_left_to_right_as_in_grammarviz():
         d = np.subtract(za, zb)
         n_dot_differs += float(np.sqrt(np.dot(d, d)) / n) != expected
     assert n_dot_differs > 0
+
+
+# Expected values from jmotif-R master d6d02db (RePair) and GrammarViz 2d00ae8 with jmotif-gi
+# 2.2.0 (Sequitur), 2026-12-21, on default_rng(seed)'s 300-point walk, threshold 0.01.
+# GrammarViz numbers its stretches -1, -2, ...; they are -1 here.
+# - Seed 27, window 15, PAA 3, alphabet 5, MINDIST: the second and third discords tie, and the
+#   stretch [277, 300) is reached after the rule interval [102, 124). saxpy master b2dead9 ranked
+#   the rule interval first.
+# - Seed 2, window 20, PAA 3, alphabet 3, MINDIST: the first two tie, and the stretch [0, 54) is
+#   reached after the rule interval [191, 223); the fourth and fifth are two tied stretches,
+#   which stay in candidate order.
+# - Seed 12, window 10, PAA 3, alphabet 3, MINDIST: the second and third tie, and the stretch
+#   [264, 272) is reached before the rule interval [144, 161); it stays first.
+# - Seed 393, window 10, PAA 4, alphabet 4, EXACT: no tie. The fifth discord is the rule interval
+#   [209, 220); the search abandons the stretch [69, 73) at a neighbour 2.8e-7 nearer than that
+#   discord's nn distance (the stretch's own nn distance is 0.032).
+S27 = [(148, 170), (277, 300), (102, 124)]
+D27 = ["0x1.f875a27477014p-3"] + ["0x1.633a28593d169p-3"] * 2
+S2 = [(0, 54), (191, 223), (112, 144), (144, 177), (223, 272)]
+D2 = ["0x1.716b54b5590b3p-3"] * 2 + ["0x1.6d8bc491a25a6p-3"] + ["0x1.208d16f2ef5a4p-3"] * 2
+T12 = "0x1.9f5041aee05cdp-3"
+S393 = [(25, 37), (83, 95), (51, 62), (178, 189), (209, 220)]
+D393 = ["0x1.0cca1a898a9edp-2", "0x1.091f6e477a979p-2", "0x1.e8d76852ff774p-3"]
+D393 += ["0x1.9ef0d55dfe99cp-3", "0x1.74ac49bb6e500p-3"]
+TIES = [
+    pytest.param((27, 15, 3, 5, "mindist", "repair"), [7, -1, 1], S27, D27, id="27-repair"),
+    pytest.param((27, 15, 3, 5, "mindist", "sequitur"), [5, -1, 3], S27, D27, id="27-sequitur"),
+    pytest.param((2, 20, 3, 3, "mindist", "repair"), [-1, 1, 1, -1, -1], S2, D2, id="2-repair"),
+    pytest.param((2, 20, 3, 3, "mindist", "sequitur"), [-1, 2, 2, -1, -1], S2, D2, id="2-sequitur"),
+    pytest.param(
+        (12, 10, 3, 3, "mindist", "repair"),
+        [-1, -1, 1],
+        [(25, 46), (264, 272), (144, 161)],
+        ["0x1.e27c6fe3154afp-3", T12, T12],
+        id="12-repair",
+    ),
+    pytest.param(
+        (12, 10, 3, 3, "mindist", "sequitur"),
+        [-1, -1, 7],
+        [(25, 30), (264, 272), (144, 161)],
+        ["0x1.562918fa5a0fdp-2", T12, T12],
+        id="12-sequitur",
+    ),
+    pytest.param(
+        (393, 10, 4, 4, "exact", "sequitur"),
+        [4, 4, 6, 20, 22],
+        S393,
+        D393,
+        id="393-sequitur",
+    ),
+]
+
+
+@pytest.mark.parametrize("setting, rules, spans, distances", TIES)
+def test_rra_ranks_an_uncovered_stretch_first_on_an_exact_tie(setting, rules, spans, distances):
+    seed, win_size, paa_size, alphabet_size, nr_strategy, grammar = setting
+    walk = np.random.default_rng(seed).standard_normal(300).cumsum()
+    found = find_discords_rra(
+        walk, win_size, paa_size, alphabet_size, nr_strategy, 0.01, len(rules), grammar=grammar
+    )
+    assert [d.rule_id for d in found] == rules
+    assert [(d.start, d.end) for d in found] == spans
+    assert [d.nn_distance.hex() for d in found] == distances
+
+
+# Not ties, on walks of steps in {-0.3, ..., 0.3}; GrammarViz 2d00ae8 (seed 127) and jmotif-R
+# d6d02db (seed 134) give the same discords.
+# - Seed 127: the stretch [159, 164) is 5 ulp nearer than the rule interval [261, 272).
+# - Seed 134: the stretch [52, 55), not among the three discords, is 29 ulp nearer than the
+#   third, the rule interval [264, 281).
+NEAR = [
+    pytest.param(
+        (127, 10, 4, 4, "none", "sequitur"),
+        [26, -1],
+        [(261, 272), (159, 164)],
+        ["0x1.5da5c230e6cc7p-2", "0x1.5da5c230e6cc2p-2"],
+        id="127-sequitur",
+    ),
+    pytest.param(
+        (134, 10, 3, 3, "mindist", "repair"),
+        [8, 8, 2],
+        [(174, 191), (231, 247), (264, 281)],
+        ["0x1.97aa6784d7c89p-3", "0x1.887fd7c98c678p-3", "0x1.330d7426aa3ccp-3"],
+        id="134-repair",
+    ),
+]
+
+
+@pytest.mark.parametrize("setting, rules, spans, distances", NEAR)
+def test_rra_near_tie_keeps_the_rule_interval_first(setting, rules, spans, distances):
+    seed, win_size, paa_size, alphabet_size, nr_strategy, grammar = setting
+    walk = (np.random.default_rng(seed).integers(-3, 4, 300) * 0.1).cumsum()
+    found = find_discords_rra(
+        walk, win_size, paa_size, alphabet_size, nr_strategy, 0.01, len(rules), grammar=grammar
+    )
+    assert [d.rule_id for d in found] == rules
+    assert [(d.start, d.end) for d in found] == spans
+    assert [d.nn_distance.hex() for d in found] == distances

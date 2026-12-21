@@ -413,7 +413,7 @@ def _find_best_rra_discord(
 
         if do_random_search:
             # Visit the remaining intervals in random order (a speed heuristic;
-            # the farthest-NN result is order-independent except on exact ties):
+            # the result does not depend on it):
             # every interval outside the zone and not compared above, ascending, then shuffled.
             outside = (starts < mark_start) | (starts >= mark_end)
             for span in compared:
@@ -436,7 +436,13 @@ def _find_best_rra_discord(
         # nn_distance stays inf when every other interval starts inside c's exclusion
         # zone: c has no neighbour to compare, so it cannot be a discord (GrammarViz
         # RRAImplementation accepts only nearestNeighborDist < Double.MAX_VALUE).
-        if np.isfinite(nn_distance) and nn_distance > best_distance:
+        # On an exact tie an uncovered stretch (rule -1) replaces a rule interval, as in
+        # GrammarViz and jmotif-R (ruling 2026-12-21). A candidate tied with the best is
+        # never abandoned, so its nn_distance is exact.
+        if np.isfinite(nn_distance) and (
+            nn_distance > best_distance
+            or (nn_distance == best_distance and c.rule_id == -1 and best_rule != -1)
+        ):
             best_distance = nn_distance
             best_position = c.start
             best_length = c.end - c.start
