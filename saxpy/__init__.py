@@ -12,6 +12,7 @@ __author__ = "Pavel Senin <seninp@gmail.com>"
 
 _EXPORTS = {
     "DISCORD_TOLERANCE": ("saxpy.discord", "DISCORD_TOLERANCE"),
+    "GrammarRule": ("saxpy.repair", "GrammarRule"),
     "RRADiscord": ("saxpy.rra", "RRADiscord"),
     "RepairRule": ("saxpy.repair", "RepairRule"),
     "bags_to_tfidf": ("saxpy.saxvsm", "bags_to_tfidf"),
@@ -34,6 +35,7 @@ _EXPORTS = {
     "sax_via_window": ("saxpy.sax", "sax_via_window"),
     "series_to_wordbag": ("saxpy.saxvsm", "series_to_wordbag"),
     "str_to_repair_grammar": ("saxpy.repair", "str_to_repair_grammar"),
+    "str_to_sequitur_grammar": ("saxpy.sequitur", "str_to_sequitur_grammar"),
     "train_tfidf": ("saxpy.saxvsm", "train_tfidf"),
     "ts_to_string": ("saxpy.sax", "ts_to_string"),
     "znorm": ("saxpy.znorm", "znorm"),
