@@ -413,25 +413,27 @@ compared; HOT-SAX and brute force report the undivided distance. For the discord
 A candidate's neighbours are all the other rule intervals whose start lies outside its exclusion
 zone, `[start - length, end)`, whatever their rule or length. A grammar-rule interval is a candidate
 only if an interval of its own length starts outside that zone; otherwise its nearest neighbour
-would be a shorter or longer interval resampled to its length. Uncovered stretches (rule `-1`) are
-always candidates. On a periodic series the reported discord, if any, is therefore the closest
-same-length match that is out of phase. For `sin(2 * pi * t / 50)` (600 points, window 50, PAA 4,
-alphabet 4, `"none"`) RRA reports [0, 51) at 0.0179: the closest interval of length 51, [301, 352),
-is one sample out of phase.
+would be a shorter or longer interval resampled to its length. Uncovered stretches (rule `-1`) that
+are kept (see below) are exempt from this rule. On a periodic series the reported discord, if any,
+is therefore the closest same-length match that is out of phase. For `sin(2 * pi * t / 50)` (600
+points, window 50, PAA 4, alphabet 4, `"none"`) RRA reports [0, 51) at 0.0179: the closest interval
+of length 51, [301, 352), is one sample out of phase.
 
 RRA is exact over its candidate set; the candidates come from the grammar, so RRA can miss a discord
 that brute force finds. The rarest-first search abandons a candidate only once it has a neighbour
 closer than the best discord so far, so the reported discords and their `nn_distance` do not depend
 on the search order or `random_state`.
 
-RRA can report a stretch that no rule covers (rule `-1`) as a discord, usually a short one at the
-start or end of the series. It has two causes. A word that no rule holds covers nothing, under any
-strategy: on ecg0606 with window 100, PAA 8, alphabet 8 and `"none"`, the first discord is [0, 31).
-Under `"exact"` and `"mindist"` a rule occurrence also ends at the first window of its last word, so
-the points after it get no rule coverage. With window 100, PAA 4, alphabet 4, the two discords under
-`"mindist"` are [2289, 2299) and [0, 34); under `"none"` they are [431, 532) and [318, 419). Prefer
-`"none"`, the default of `find_discords_rra` (`sax_via_window` defaults to `"exact"`); see the known
-issue in the [CHANGELOG](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md).
+RRA can report a stretch that no rule covers (rule `-1`) as a discord. Such stretches arise under
+any strategy, where words that no rule holds leave points no rule occurrence covers. A stretch is a
+candidate if it has at least max(2, PAA size) points and, if it touches the first or the last point,
+at least the window's length: a shorter end stretch, compared with longer spans resampled to its
+length, looks far from everything. On ecg0606 with window 100, PAA 8, alphabet 8 and `"none"`,
+[0, 31) is one and is dropped, and the first discord is [378, 479). With window 100, PAA 4,
+alphabet 4, HOT-SAX's top discord is [430, 530). RRA's two discords at those settings are
+[431, 532) and [318, 419) under `"none"`, and [383, 494) and [670, 784) under `"exact"`. Under
+`"mindist"` they are [449, 479), a stretch no rule covers, and [1455, 1595). `"none"` is the
+default of `find_discords_rra` (`sax_via_window` defaults to `"exact"`).
 
 RRA compares the same grammar spans many times, so it caches each z-normalized span for the whole
 search. `span_cache_mb` caps that cache (default 256 MiB); `0` disables it and `None` removes the
@@ -524,11 +526,12 @@ of [RRA discords](#rra-discords). jmotif-R 1.3.3 and GrammarViz 3.0.7 skip every
 starts where an already compared interval starts, as saxpy 2.1.0 did, so their RRA discords can
 differ from saxpy's.
 
-Under `"exact"` and `"mindist"` numerosity reduction, jmotif-gi 2.2.0 ends a rule occurrence where
-its run of windows ends; saxpy 2.4.0 and jmotif-R 1.4.0 end it at the first window of its last word,
-so RePair intervals and RRA results differ there ([RRA discords](#rra-discords) shows the effect in
-saxpy). saxpy is to end it where jmotif-gi does; the change is planned for January 2027. With
-`"none"` their RePair intervals agree.
+Under `"exact"` and `"mindist"` numerosity reduction, saxpy after 2.4.0 and jmotif-gi 2.2.0 end a
+rule occurrence where its run of windows ends; jmotif-R 1.4.0 ends it at the first window of its
+last word, so RePair intervals and RRA results differ there. With `"none"` their RePair intervals
+agree. jmotif-R 1.4.0 and GrammarViz 3.1.0 keep a stretch no rule covers at a series end if it has
+max(2, PAA size) points, where saxpy also asks for the window's length, so their RRA discords can
+differ from saxpy's under every strategy.
 
 SAX-VSM uses the same TF\*IDF weight in saxpy, jmotif-R (1.3.3 and 1.4.0) and sax-vsm 2.1.2: **log1p
 term frequency, `ln(1 + tf)`, with a natural-log IDF, `ln(N / df)`**. In a cross-implementation
@@ -746,7 +749,8 @@ length of the test region; its last column is part of the one before it.
 
 The saxpy rows ran at commit 5040373, which has the code of 2.3.0 under the version 2.2.0 that the
 stamp shows. RRA in 2.4.0 gives the same answers and is 1.2–1.8× faster, so RRA calls counted as not
-finished may finish within 600 s with 2.4.0.
+finished may finish within 600 s with 2.4.0. The `"exact"` rows predate the run-end change
+(CHANGELOG, Unreleased) and have not been rerun.
 
 <!-- ucr-anomaly:start -->
 _Generated 2026-12-17 14:06 UTC by `uv run python benchmarks/ucr_anomaly.py report --published --update-readme`. RRA, HOT-SAX and the one-liners ran on 2026-12-15, AMD Ryzen 9 5950X 16-Core Processor, with saxpy 2.2.0 (5040373), Python 3.12.13, NumPy 2.5.5; MERLIN and MADRID ran on 2026-12-15, AMD Ryzen 9 5950X 16-Core Processor, with aeon 1.6.0 and saxpy 2.2.0 (5040373), Python 3.12.13, NumPy 2.3.5. No call is pending a solo rerun._

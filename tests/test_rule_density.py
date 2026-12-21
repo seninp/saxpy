@@ -19,21 +19,23 @@ ECG = np.genfromtxt(ecg0606_path(), delimiter=",")
 
 
 def counted_one_by_one(series, win, paa, alphabet, nr) -> np.ndarray:
-    """The curve written as find_discords_rra writes its coverage: one slice a rule occurrence.
-
-    This repeats the mapping of rule intervals to points, as rra.py has it, and checks the
-    arithmetic of the faster form; it does not state the mapping independently.
-    """
+    """The curve counted one window at a time: a rule occurrence over tokens a to b covers
+    every window whose token lies between a and b, the token of a window being the last one
+    that starts at or before it. This states the mapping apart from rra.py and the script."""
     words = sax_via_window(series, win, paa, alphabet_size=alphabet, nr_strategy=nr)
     word_at = {p: w for w, ps in words.items() for p in ps}
     starts = sorted(word_at)
     cover = np.zeros(len(series), dtype=int)
     if not starts:
         return cover
+    token_of = np.searchsorted(starts, np.arange(len(series) - win + 1), side="right") - 1
     for rule_id, rule in str_to_repair_grammar(" ".join(word_at[p] for p in starts)).items():
         if rule_id != 0:
             for first, last in rule.intervals:
-                cover[starts[first] : starts[last] + win] += 1
+                covered = np.zeros(len(series), dtype=bool)
+                for p in np.flatnonzero((token_of >= first) & (token_of <= last)):
+                    covered[p : p + win] = True
+                cover += covered
     return cover
 
 
