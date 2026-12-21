@@ -70,9 +70,9 @@ def test_reported_rule_intervals_have_a_twin(monkeypatch):
 def test_zero_coverage_runs_stay_candidates():
     """A run no rule covers has no twin of its length, and it is still reported: the walk
     below has an uncovered run at the end, which is the top discord."""
-    x = np.random.default_rng(37).standard_normal(300).cumsum()
+    x = np.random.default_rng(39).standard_normal(300).cumsum()
     found = find_discords_rra(x, 30, 4, 4, "mindist", 0.01, 1)
-    assert [(d.rule_id, d.start, d.end) for d in found] == [(-1, 287, 300)]
+    assert [(d.rule_id, d.start, d.end) for d in found] == [(-1, 185, 300)]
 
 
 def test_a_twin_starting_at_the_zone_end_counts(monkeypatch):

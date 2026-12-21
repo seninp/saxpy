@@ -214,18 +214,20 @@ def _record_search(monkeypatch):
     return seen
 
 
-def _uncovered_runs(intervals, n, min_len):
-    """Zero-coverage runs of at least min_len points, rebuilt from the rule intervals."""
+def _uncovered_runs(intervals, n, min_len, win_size):
+    """Zero-coverage runs rebuilt from the rule intervals: an interior run needs min_len
+    points, a run that touches either end max(min_len, win_size) (ruling 2026-12-15)."""
     coverage = np.zeros(n, dtype=int)
     for rule_id, start, end in intervals:
         if rule_id != -1:
             coverage[start:end] += 1
     runs, start = [], None
-    for i, c in enumerate(list(coverage) + [1]):
+    for i, c in enumerate(list(coverage) + [1]):  # the 1 at i == n closes a run at the end
         if c == 0 and start is None:
             start = i
         elif c > 0 and start is not None:
-            if i - start >= min_len:
+            at_end = start == 0 or i == n
+            if i - start >= (max(min_len, win_size) if at_end else min_len):
                 runs.append((start, i))
             start = None
     return runs
@@ -254,10 +256,11 @@ def test_rra_compares_zero_coverage_runs_at_their_spans(monkeypatch, nr_strategy
 
 
 def test_rra_keeps_uncovered_run_at_series_end(monkeypatch):
-    """A zero-coverage run that reaches the last point is a candidate, like one at the start."""
+    """A zero-coverage run that reaches the last point is a candidate if it is at least a
+    window long, like one at the start."""
     seen = _record_search(monkeypatch)
-    find_discords_rra(_walk(5006), 30, 4, 4, num_discords=1)
-    assert (-1, 294, 300) in seen["intervals"]
+    find_discords_rra(_walk(5025), 10, 5, 6, num_discords=1)
+    assert (-1, 290, 300) in seen["intervals"]  # one window long: the shortest kept at an end
     for seed in range(5000, 5015):
         for win, paa, alpha in [(30, 4, 4), (10, 5, 6)]:
             seen["intervals"] = None
@@ -265,7 +268,7 @@ def test_rra_keeps_uncovered_run_at_series_end(monkeypatch):
             if seen["intervals"] is None:
                 continue  # nothing covered at all: see the next test
             zero = [(s, e) for r, s, e in seen["intervals"] if r == -1]
-            assert zero == _uncovered_runs(seen["intervals"], 300, max(2, paa))
+            assert zero == _uncovered_runs(seen["intervals"], 300, max(2, paa), win)
 
 
 def test_rra_series_without_rules_has_one_candidate_and_no_discord(monkeypatch):

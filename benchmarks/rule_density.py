@@ -17,11 +17,9 @@ prints the lowest stretches of the curve; ``--curve FILE`` writes the counts, on
 ``--plot FILE`` draws the series over its curve (PNG, PDF or SVG by the file's suffix).
 matplotlib is needed for ``--plot`` only and is not a dependency of saxpy.
 
-Read the curve with three things in mind. Its height depends on the SAX parameters, so a
+Read the curve with two things in mind. Its height depends on the SAX parameters, so a
 threshold found for one setting does not carry to another. The first and the last window are
-covered by fewer rules by construction; the lowest stretches are sought away from them. With
-numerosity reduction ("exact", "mindist") saxpy 2.4.0 ends a rule occurrence early (CHANGELOG,
-Known issue), which lowers the curve after each occurrence; "none" is the default here.
+covered by fewer rules by construction; the lowest stretches are sought away from them.
 """
 
 from __future__ import annotations
@@ -33,14 +31,16 @@ import numpy as np
 
 from saxpy import ecg0606_path
 from saxpy.repair import str_to_repair_grammar
+from saxpy.rra import _run_end
 from saxpy.sax import sax_via_window
 
 
 def rule_density(series, win_size, paa_size=4, alphabet_size=4, nr_strategy="none") -> np.ndarray:
     """The number of rule occurrences that cover each point of ``series``.
 
-    An occurrence that spans the words at positions a to b covers the points from a to
-    b + win_size, as in ``find_discords_rra``. R0, the whole string, is not a rule.
+    An occurrence of the words a to b covers the points from the start of word a's window to
+    the end of the last window word b stands for (word b's own window without numerosity
+    reduction), as in ``find_discords_rra``. R0, the whole string, is not a rule.
     """
     words = sax_via_window(
         series, win_size, paa_size, alphabet_size=alphabet_size, nr_strategy=nr_strategy
@@ -54,7 +54,7 @@ def rule_density(series, win_size, paa_size=4, alphabet_size=4, nr_strategy="non
             if rule_id != 0:
                 for first, last in rule.intervals:
                     steps[starts[first]] += 1
-                    steps[starts[last] + win_size] -= 1
+                    steps[_run_end(starts, last, len(series), win_size)] -= 1
     return np.cumsum(steps[:-1])
 
 

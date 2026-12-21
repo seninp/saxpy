@@ -47,11 +47,13 @@ def reference(
 
     The lines marked ``# added`` count the distances (returned with the discord, as the
     search now does) and, if ``stops`` is a list, append ``(distances examined, abandoned)``
-    for every random-order scan. It calls today's ``_span_znorm`` and
-    ``_normalized_distance``, which this change leaves alone; it shares them with saxpy, so
-    the bits of the z-norm path rest on the golden values in ``test_rra_exclusion.py``,
-    ``test_fast_paths.py`` and ``test_span_znorm_has_the_bits_of_2_3_0`` below. Do not edit it
-    to follow saxpy.
+    for every random-order scan. The lines marked ``# changed`` end an occurrence where the
+    last window of its last token's run ends (ruling 2026-12-15), worked out apart from
+    ``saxpy.rra._run_end``: the token of window p is the last token that starts at or before
+    p. It calls today's ``_span_znorm`` and ``_normalized_distance``, which this change leaves
+    alone; it shares them with saxpy, so the bits of the z-norm path rest on the golden values
+    in ``test_rra_exclusion.py``, ``test_fast_paths.py`` and
+    ``test_span_znorm_has_the_bits_of_2_3_0`` below. Do not edit it to follow saxpy.
     """
     best_position = -1
     best_length = -1
@@ -60,6 +62,8 @@ def reference(
     calls = 0  # added
 
     n_intervals = len(intervals)
+    windows = np.arange(len(series) - win_size + 1)  # changed
+    token_of = np.searchsorted(indexes, windows, side="right") - 1  # changed
 
     for c in intervals:
         if not c.candidate or c.start in global_visited:
@@ -79,7 +83,8 @@ def reference(
                 start, end = occ_start, occ_end
             else:
                 start = indexes[occ_start]
-                end = indexes[occ_end] + win_size
+                last_window = int(np.searchsorted(token_of, occ_end, side="right")) - 1  # changed
+                end = last_window + win_size  # changed
             if mark_start <= start < mark_end or (start, end) in compared:
                 continue
             compared.add((start, end))

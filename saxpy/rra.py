@@ -50,6 +50,17 @@ class RRADiscord:
     nn_distance: float
 
 
+def _run_end(indexes, t, n, win_size):
+    """End (exclusive) of the series span token ``t`` stands for.
+
+    Under numerosity reduction token ``t`` stands for the run of windows
+    ``indexes[t] .. indexes[t + 1] - 1`` (the last token: up to the last window), so its
+    span ends with the last window of that run. Without NR the run is one window.
+    """
+    last_window = indexes[t + 1] - 1 if t + 1 < len(indexes) else n - win_size
+    return last_window + win_size
+
+
 def _paa2(ts, paa_num):
     """Fractional-boundary PAA used by RRA's length-normalizing distance.
 
@@ -384,7 +395,7 @@ def _find_best_rra_discord(
                 start, end = occ_start, occ_end
             else:
                 start = indexes[occ_start]
-                end = indexes[occ_end] + win_size
+                end = _run_end(indexes, occ_end, len(series), win_size)
             if mark_start <= start < mark_end or (start, end) in compared:
                 continue
             compared.add((start, end))
@@ -505,7 +516,9 @@ def find_discords_rra(
         exclusion zone covers the start of every other candidate has no
         neighbour and is skipped; so is a grammar-rule interval when no
         interval of its length starts outside its exclusion zone
-        ``[start - length, end)`` (zero-coverage runs are kept). The search stops when the best remaining
+        ``[start - length, end)`` (zero-coverage runs are kept, except one at a series
+        end shorter than the window, which is no interval at all: neither a candidate nor
+        a neighbour). The search stops when the best remaining
         candidate's NN distance is below :data:`saxpy.discord.DISCORD_TOLERANCE`
         (1e-9; a repeat, exact or within rounding error), with one INFO log line. The
         list may therefore be shorter than ``num_discords``, or empty.
@@ -560,7 +573,7 @@ def find_discords_rra(
             continue  # skip R0
         for t_start, t_end in rule.intervals:
             start = indexes[t_start]
-            end = indexes[t_end] + win_size
+            end = _run_end(indexes, t_end, len(series), win_size)
             coverage[start:end] += 1
             intervals.append(_Interval(rule_id=rid, start=start, end=end))
 
@@ -576,7 +589,13 @@ def find_discords_rra(
     # ~0) defeats the early-abandon, inflating the distance-call count by ~20x.
     # A common trigger: position 0 when RePair leaves the first SAX word as a
     # bare terminal in R0, leaving a single uncovered point.
+    # The interior minimum is GrammarViz's (filterZeroIntervalsForAnomalySearch /
+    # minUncoveredGapLength). A stretch at a series end also needs the window's length
+    # (ruling 2026-12-15; GrammarViz after 3.1.0): a short end stretch compared
+    # with longer spans resampled to its length looks far from everything and could be
+    # reported as a discord.
     min_uncovered = max(2, paa_size)
+    min_at_end = max(min_uncovered, win_size)
     zero_rule = grammar.get(-1)
     if zero_rule is None:
         from saxpy.repair import RepairRule
@@ -589,14 +608,13 @@ def find_discords_rra(
             start = i
             in_interval = True
         elif coverage[i] > 0 and in_interval:
-            if i - start >= min_uncovered:
+            if i - start >= (min_uncovered if start > 0 else min_at_end):
                 intervals.append(_Interval(rule_id=-1, start=start, end=i))
                 zero_rule.occurrences.append(start)
                 zero_rule.intervals.append((start, i))
             in_interval = False
-    # a run that reaches the last point is closed here (GrammarViz getZeroIntervals); the
-    # minimum length is GrammarViz filterZeroIntervalsForAnomalySearch / minUncoveredGapLength
-    if in_interval and len(coverage) - start >= min_uncovered:
+    # a run that reaches the last point is closed here (GrammarViz getZeroIntervals)
+    if in_interval and len(coverage) - start >= min_at_end:
         intervals.append(_Interval(rule_id=-1, start=start, end=len(coverage)))
         zero_rule.occurrences.append(start)
         zero_rule.intervals.append((start, len(coverage)))

@@ -5,6 +5,27 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Results change
+- **RRA under numerosity reduction (`"exact"`, `"mindist"`): a rule occurrence ends where the last
+  window of its last word's run ends,** as in jmotif-gi 2.2.0 (`GIUtils.toTimeSeriesInterval`).
+  It ended at the first window of that run, so occurrences were short and the points after them
+  had no rule coverage: the known issue of 2.3.0 and 2.4.0. Under `"exact"` and `"mindist"` a
+  span changes wherever its last word stands for more than one window, and the discords can
+  change with the spans. Under `"none"` a word stands for one window, and the spans are those of
+  2.4.0.
+- **RRA: a stretch that no rule covers and that touches the first or the last point is a
+  candidate only if it is at least the window long,** under every strategy; every stretch still
+  needs max(2, PAA size) points. A shorter end stretch, compared with longer spans resampled to
+  its length, looked far from everything and could be reported as a discord. Results change,
+  under `"none"` too, where such a stretch was a discord or the nearest neighbour of one.
+  jmotif-R 1.4.0 and GrammarViz 3.1.0 keep these stretches.
+- With both changes RRA can return fewer discords, or none. Most often the missing discord is a
+  short end stretch, which is now neither a candidate nor a neighbour. Under numerosity reduction
+  a rule interval less often has an interval of its length that starts outside its exclusion
+  zone, and only such rule intervals are candidates. In the search, uncovered stretches keep their
+  order among themselves, but an exact tie in nearest-neighbour distance between one of them and a
+  rule interval can break the other way.
+
 ### Other
 - **Repository:** CI also runs the tests on Python 3.14 and 3.15, which the package classifiers
   now list; macOS runs only the oldest and the newest, 3.10 and 3.15.
