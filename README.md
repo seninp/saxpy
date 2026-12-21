@@ -13,7 +13,8 @@ jMotif SAX stack, released under
   * [SAX](#sax-conversion) (Symbolic Aggregate approXimation): discretizing a time series into a string, with [z-normalization](https://jmotif.github.io/sax-vsm_site/algorithm/znorm/) and [PAA](#paa) [1]
   * [HOT-SAX](#hot-sax-discords): exact time series discord (anomaly) discovery [3]
   * [RePair](#repair-grammars): grammar inference over the SAX representation [7]
-  * [RRA](#rra-discords) (Rare Rule Anomaly): grammar-based, variable-length discord discovery built on RePair [8]
+  * [Sequitur](#sequitur-grammars): grammar inference that gives jmotif-gi's grammars [11]
+  * [RRA](#rra-discords) (Rare Rule Anomaly): grammar-based, variable-length discord discovery built on RePair or Sequitur [8]
   * [SAX-VSM](#sax-vsm-classification): interpretable time series classification, with [discretization parameter optimization](#sax-vsm-parameter-search) [5]
   * [SAX-ENERGY, SAX-REPEAT and SAX-INDEPENDENT](#multi-dimensional-sax): SAX for multi-dimensional time series [4]
 
@@ -96,6 +97,7 @@ use `importlib.import_module("saxpy.znorm")`.
 | Alphabet breakpoints | `from saxpy.alphabet import cuts_for_asize` |
 | HOT-SAX / brute-force discords | `from saxpy import find_discords_hotsax, find_discords_brute_force` |
 | RePair grammar | `from saxpy.repair import str_to_repair_grammar` |
+| Sequitur grammar | `from saxpy.sequitur import str_to_sequitur_grammar` |
 | RRA discords | `from saxpy import find_discords_rra` |
 | SAX-VSM classify | `from saxpy.saxvsm import load_ucr_data, train_tfidf, classify_series, classification_accuracy` |
 | SAX-VSM bags / TF\*IDF | `from saxpy.saxvsm import series_to_wordbag, manyseries_to_wordbag, bags_to_tfidf, cosine_distance` |
@@ -355,14 +357,16 @@ than asked for, or none, and log one INFO line through `logging` when they stop 
 ### RePair grammars
 
 `str_to_repair_grammar` infers a RePair grammar from a space-delimited string of SAX words (or
-any tokens) and returns a dict mapping `rule_id` to a `RepairRule`. Rule 0 (R0) is the
-compressed top-level string:
+any tokens) and returns a dict mapping `rule_id` to a `GrammarRule` (`RepairRule` is an earlier
+name of the same class). Rule 0 (R0) is the compressed top-level string; the `rule_string` of any
+other rule is the digram it replaces:
 
 ```python
 from saxpy.repair import str_to_repair_grammar
 
 g = str_to_repair_grammar("abc abc cba cba bac xxx abc abc cba cba bac")
 g[0].rule_string           # 'R4 xxx R4'
+g[4].rule_string           # 'R3 bac'
 g[4].expanded_rule_string  # 'abc abc cba cba bac'
 ```
 
@@ -375,10 +379,52 @@ inputs they can produce different rule ids and rule counts from the same SAX str
 releases, treat `rule_id` as local to one implementation. jmotif-gi 2.1.1 also substitutes left to
 right, and on inputs without ties its grammars equal saxpy's.
 
+### Sequitur grammars
+
+`str_to_sequitur_grammar` infers a Sequitur grammar [11] from the same kind of string and returns
+it in the same form, a dict mapping `rule_id` to a `GrammarRule`:
+
+```python
+from saxpy.sequitur import str_to_sequitur_grammar
+
+g = str_to_sequitur_grammar("a b c d b c a b c d b c")
+g[0].rule_string           # 'R1 R1'
+g[1].rule_string           # 'a R2 d R2'
+g[1].expanded_rule_string  # 'a b c d b c'
+g[1].occurrences           # [0, 6]
+g[1].intervals             # [(0, 5), (6, 11)]
+g[2].rule_string           # 'b c'
+g[2].occurrences           # [1, 4, 7, 10]
+```
+
+Sequitur reads the tokens once, left to right. When the last two symbols have occurred before as a
+digram, the name of one rule replaces both occurrences, and a rule that is then named only once is
+put back in place of its name, so a right-hand side can hold more than two symbols. The function is
+a port of jmotif-gi's Sequitur and gives the grammar of jmotif-gi 2.2.0 for the same tokens: the
+same rules, rule numbers and occurrences. Rules are numbered in the order in which R0, then R1, and
+so on, first name them, so a rule can name a rule with a higher number; RePair numbers rules in the
+order it creates them. `occurrences` holds every copy of a rule in the parse of the input: R2 above
+is named twice in R1, which occurs twice, so it has four. R0 is reported as RePair's R0.
+
+Sequitur as published keeps two properties: no digram occurs twice in the grammar, and every rule is
+named at least twice. jmotif-gi's Sequitur guarantees neither (GI#56), and this port follows it.
+jmotif-gi does not index the digram formed where a rule's body is put back in place of its name. In
+a run `x x x` it indexes one of the two overlapping pairs, and when that pair is replaced it does
+not index the other. For `a b a a b a b a` the grammar is R0 → `R1 R1 b a`, R1 → `a b a`, with the
+digram `b a` in both rules. In the grammars of five SAX strings of ecg0606, 5 to 12 digrams occur
+twice; of 4,000 random strings, 462 have such a digram and 8 a rule named once. Every grammar
+expands to its input.
+
+As jmotif-gi does, the function raises `ValueError` for a token that contains `R`, `$` or a
+backslash, or is an integer of 100000 or more; a SAX word is never such a token. A leading space, a
+trailing space or two adjacent spaces make an empty token, as in `str_to_repair_grammar`. jmotif-gi
+skips empty tokens; the position in the error message counts them.
+
 ### RRA discords
 
-The Rare Rule Anomaly (RRA) algorithm builds a RePair grammar over the SAX representation,
-derives variable-length subsequences from the grammar rules, and searches them rarest-first.
+The Rare Rule Anomaly (RRA) algorithm builds a RePair or Sequitur grammar over the SAX
+representation, derives variable-length subsequences from the grammar rules, and searches them
+rarest-first.
 `find_discords_rra` implements it:
 
 ```python
@@ -402,7 +448,7 @@ Its signature:
 ```python
 def find_discords_rra(series, win_size, paa_size=3, alphabet_size=3,
                       nr_strategy="none", znorm_threshold=0.01, num_discords=2,
-                      random_state=0, span_cache_mb=256)
+                      random_state=0, span_cache_mb=256, grammar="repair")
 ```
 
 `nn_distance` is computed between z-normalized subsequences, so RRA, like HOT-SAX, compares shapes.
@@ -434,6 +480,18 @@ alphabet 4, HOT-SAX's top discord is [430, 530). RRA's two discords at those set
 [431, 532) and [318, 419) under `"none"`, and [383, 494) and [670, 784) under `"exact"`. Under
 `"mindist"` they are [449, 479), a stretch no rule covers, and [1455, 1595). `"none"` is the
 default of `find_discords_rra` (`sax_via_window` defaults to `"exact"`).
+
+`grammar` is `"repair"`, the default, or `"sequitur"`, in lower case. With `"sequitur"` the rules
+come from [`str_to_sequitur_grammar`](#sequitur-grammars), as in GrammarViz, whose command line uses
+Sequitur by default; the search is the same, and `rule_id` is a Sequitur rule number. On ecg0606 at
+window 100, PAA 4, alphabet 4 the two discords are then [431, 532) and [318, 419) under `"none"`, as
+with RePair; [419, 524) and [1715, 1874) under `"exact"`; and [475, 479), a stretch no rule covers,
+and [966, 1151) under `"mindist"`. On an exact tie in nearest-neighbour distance between a stretch
+no rule covers and a rule interval, GrammarViz ranks the stretch first; saxpy keeps the one its
+rarest-first order reaches first, which can be the rule interval, as on a RePair grammar. Of 1,269
+settings compared with GrammarViz, 2 differ when 3 to 5 discords are asked for, and 9 when 10 are.
+Every difference is such a tie: a copy of saxpy that ranks the uncovered stretches first differs in
+none.
 
 RRA compares the same grammar spans many times, so it caches each z-normalized span for the whole
 search. `span_cache_mb` caps that cache (default 256 MiB); `0` disables it and `None` removes the
@@ -533,6 +591,17 @@ agree. jmotif-R 1.4.0 and GrammarViz 3.1.0 keep a stretch no rule covers at a se
 max(2, PAA size) points, where saxpy also asks for the window's length, so their RRA discords can
 differ from saxpy's under every strategy.
 
+`str_to_sequitur_grammar` gives the Sequitur grammar of jmotif-gi 2.2.0. On the 24,049 strings
+compared (4.2 million tokens: hand-written, random and constructed strings, and SAX strings of up to
+536,577 words) the rules, rule numbers and occurrences are the same. With `grammar="sequitur"`,
+`find_discords_rra` returns the discords of GrammarViz's Sequitur path on the 11 settings compared
+(ecg0606, three random walks and a sine with a bump, under `"none"`, `"exact"` and `"mindist"`): the
+same top three spans, the same rule number for every discord that is a rule interval, and the same
+distances to the last bit. The comparison used GrammarViz's master after 3.1.0 (2d00ae8), which asks
+for the window's length at a series end, as saxpy does. In a wider comparison of 1,269 settings
+every difference is an exact tie in distance between a stretch no rule covers and a rule interval;
+[RRA discords](#rra-discords) gives the counts.
+
 SAX-VSM uses the same TF\*IDF weight in saxpy, jmotif-R (1.3.3 and 1.4.0) and sax-vsm 2.1.2: **log1p
 term frequency, `ln(1 + tf)`, with a natural-log IDF, `ln(N / df)`**. In a cross-implementation
 study on CBF, Gun_Point, Coffee, Beef, OSULeaf, and Adiac, `log1p` tied or beat the SMART scheme
@@ -555,10 +624,10 @@ search pathological. Each length is a different signal, so the rows do not form 
 Measured on an AMD Ryzen 9 5950X (one core, Python 3.13, NumPy 2.5) with a harness that is not in
 the repository.
 [`benchmarks/discord_bench.py`](https://github.com/seninp/saxpy/blob/master/benchmarks/discord_bench.py)
-prints the same tables and reproduces the distance counts. The tables were measured on 2026-12-17 on
-the changes released as 2.4.0: one benchmark process at a time (each discord timing in a process of
-its own), pinned to one core with single-threaded BLAS, and each run started at a 1-minute load
-average below 2 (it was 1.0–1.6).
+prints the same tables, without the Sequitur column, and reproduces the distance counts. The tables
+were measured on 2026-12-17 on the changes released as 2.4.0: one benchmark process at a time (each
+discord timing in a process of its own), pinned to one core with single-threaded BLAS, and each run
+started at a 1-minute load average below 2 (it was 1.0–1.6).
 
 ### Distance calls
 
@@ -597,19 +666,22 @@ Brute force is O(n²) by construction; HOT-SAX and RRA are O(n²) only in the wo
 Seconds, best of 6 (brute force: best of 5 on ecg0606 and stdb_308, of 2 on mitdbx_108, of 3 on
 dutch_power). For the three discord searches this is the search alone, the time spent inside the
 nearest-neighbour search. The setup before it (z-normalizing every window, building the SAX index or
-the RePair grammar) is listed separately as *prep*. SAX via window and RePair are the standalone
-building blocks; RePair runs over the SAX word string, not the raw series.
+the RePair grammar) is listed separately as *prep*. SAX via window, RePair and Sequitur are the
+standalone building blocks; RePair and Sequitur run over the SAX word string, not the raw series.
 
-| n | dataset | SAX via window | RePair | brute-force search | HOT-SAX search | RRA search |
-|------:|------------|------:|------:|------:|------:|------:|
-| 2,299 | ecg0606 | 0.004 | 0.006 | 0.89 | 0.08 | 0.17 |
-| 5,400 | stdb_308 | 0.009 | 0.016 | 3.24 | 1.02 | 1.73 |
-| 21,600 | mitdbx_108 | 0.033 | 0.090 | 42.66 | 1.11 | 5.24 |
-| 35,040 | dutch_power | 0.053 | 0.169 | 103.77 | 4.93 | 15.51 |
-| | *prep, all four lengths* | | | *0.01–0.22* | *0.02–0.27* | *0.02–0.37* |
+| n | dataset | SAX via window | RePair | Sequitur | brute-force search | HOT-SAX search | RRA search |
+|------:|------------|------:|------:|------:|------:|------:|------:|
+| 2,299 | ecg0606 | 0.004 | 0.006 | 0.003 | 0.89 | 0.08 | 0.17 |
+| 5,400 | stdb_308 | 0.009 | 0.016 | 0.007 | 3.24 | 1.02 | 1.73 |
+| 21,600 | mitdbx_108 | 0.033 | 0.090 | 0.028 | 42.66 | 1.11 | 5.24 |
+| 35,040 | dutch_power | 0.053 | 0.169 | 0.046 | 103.77 | 4.93 | 15.51 |
+| | *prep, all four lengths* | | | | *0.01–0.22* | *0.02–0.27* | *0.02–0.37* |
 
-Every cell, and the `span_cache_mb=0` figures below, comes from the same session under the
-load rules above. Brute force varied by up to 20% between runs: its three dutch_power runs took
+Every cell but the Sequitur column, and the `span_cache_mb=0` figures below, comes from the same
+session under the load rules above. The Sequitur column was measured on 2026-12-21 on the change
+that adds `str_to_sequitur_grammar`: best of 6 in one process pinned to one core, Python 3.13, at
+a 1-minute load average of 2.2. RePair, timed in that process, took 0.006, 0.015, 0.094 and
+0.153 s. Brute force varied by up to 20% between runs: its three dutch_power runs took
 104.0, 107.6 and 124.6 s (prep plus search). Every other cell varied by at most 4%, except one
 of six RePair runs on mitdbx_108 (0.116 s against 0.090–0.091 s).
 
@@ -844,15 +916,17 @@ earlier releases: [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHA
 
 [10] Wu, R., Keogh, E., *Current Time Series Anomaly Detection Benchmarks are Flawed and are Creating the Illusion of Progress*, IEEE Transactions on Knowledge and Data Engineering, 2021. https://doi.org/10.1109/TKDE.2021.3112126
 
+[11] Nevill-Manning, C.G., Witten, I.H., *Identifying Hierarchical Structure in Sequences: A Linear-Time Algorithm*, Journal of Artificial Intelligence Research, 7, 67–82, 1997. https://doi.org/10.1613/jair.374. saxpy's Sequitur is a port of jmotif-gi's, which is Eibe Frank's Java port of Sequitur (copyright 1997 Eibe Frank, GPL version 2 or later), adapted to SAX words for jMotif by Manfred Lerner and Pavel Senin.
+
 ## Citing this work
 
 For the SAX stack, discord search, and the SAX-VSM classifier, cite [5] (Senin & Malinchik, ICDM
 2013).
 
-For grammar-based pattern discovery (RePair, RRA), cite the GrammarViz 3.0 paper: Senin, P., Lin,
-J., Wang, X., Oates, T., Gandhi, S., Boedihardjo, A.P., Chen, C., Frankenstein, S., *GrammarViz 3.0:
-Interactive Discovery of Variable-Length Time Series Patterns*, ACM Transactions on Knowledge
-Discovery from Data, 12(1), 1–28, 2018. https://doi.org/10.1145/3051126
+For grammar-based pattern discovery (RePair, Sequitur, RRA), cite the GrammarViz 3.0 paper: Senin,
+P., Lin, J., Wang, X., Oates, T., Gandhi, S., Boedihardjo, A.P., Chen, C., Frankenstein, S.,
+*GrammarViz 3.0: Interactive Discovery of Variable-Length Time Series Patterns*, ACM Transactions on
+Knowledge Discovery from Data, 12(1), 1–28, 2018. https://doi.org/10.1145/3051126
 
 [BibTeX for the GrammarViz 3.0 paper](https://raw.githubusercontent.com/jMotif/SAX/master/citation.bib)
 
