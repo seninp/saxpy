@@ -4,8 +4,9 @@ A pure-Python port of the RRA algorithm from the sibling jMotif C++/R project
 (Senin et al., *Time series anomaly discovery with grammar-based compression*,
 EDBT 2015). RRA is HOT-SAX refined with grammatical compression: instead of
 fixed-length sliding-window subsequences, it searches over the variable-length
-subsequences that correspond to the rules of a RePair grammar
-(:func:`saxpy.repair.str_to_repair_grammar`) built from the SAX representation.
+subsequences that correspond to the rules of a RePair or Sequitur grammar
+(:func:`saxpy.repair.str_to_repair_grammar`,
+:func:`saxpy.sequitur.str_to_sequitur_grammar`) built from the SAX representation.
 
 The intuition: a grammar compresses recurring structure into rules, so the
 *rule coverage* of each point reflects how compressible (i.e. how typical) it is.
@@ -34,8 +35,9 @@ from saxpy.discord import (
 from saxpy.distance import euclidean
 from saxpy.impute import _impute
 from saxpy.paa import paa as _paa
-from saxpy.repair import str_to_repair_grammar
+from saxpy.repair import GrammarRule, str_to_repair_grammar
 from saxpy.sax import sax_via_window
+from saxpy.sequitur import str_to_sequitur_grammar
 from saxpy.znorm import _check_znorm_threshold, _znorm_univariate
 
 
@@ -469,10 +471,11 @@ def find_discords_rra(
     num_discords=2,
     random_state=0,
     span_cache_mb=DEFAULT_SPAN_CACHE_MB,
+    grammar="repair",
 ):
     """Find discords (anomalies) with the Rare Rule Anomaly algorithm.
 
-    Builds a RePair grammar over the SAX representation of ``series``, derives
+    Builds a RePair or Sequitur grammar over the SAX representation of ``series``, derives
     variable-length subsequences from the grammar rules, and searches them
     rarest-first for the subsequence whose nearest neighbour is farthest away.
     Tends to work best with larger PAA/alphabet sizes than HOT-SAX.
@@ -508,6 +511,10 @@ def find_discords_rra(
             working set gains little, so treat it as a memory bound rather than
             a dial. ``0`` disables the cache and ``None`` removes the limit. The
             results are identical for every setting.
+        grammar: the grammar the rules come from: ``"repair"`` (the default,
+            :func:`saxpy.repair.str_to_repair_grammar`) or ``"sequitur"``
+            (:func:`saxpy.sequitur.str_to_sequitur_grammar`, the grammar GrammarViz
+            uses by default), in lower case. Any other value raises ``ValueError``.
 
     Returns:
         A list of :class:`RRADiscord`, ordered by discovery (most anomalous
@@ -525,11 +532,13 @@ def find_discords_rra(
 
     The grammar's rule numbering and the random search order are not portable
     across implementations, but the reported discord regions are: see
-    :func:`saxpy.repair.str_to_repair_grammar`.
+    :func:`saxpy.repair.str_to_repair_grammar`. A Sequitur grammar's rule numbers
+    are jmotif-gi's.
 
     The arguments are checked in this order: ``znorm_threshold``, ``random_state``,
     ``num_discords``, then, after imputing the series, ``win_size`` and
-    ``span_cache_mb``; the SAX arguments are checked when the words are built.
+    ``span_cache_mb``; the SAX arguments are checked when the words are built, and
+    ``grammar`` after them.
     """
     _check_znorm_threshold(znorm_threshold)
     _check_seed(random_state, python_rng=True)
@@ -550,6 +559,8 @@ def find_discords_rra(
         nr_strategy=nr_strategy,
         znorm_threshold=znorm_threshold,
     )
+    if not (isinstance(grammar, str) and grammar in ("repair", "sequitur")):
+        raise ValueError(f"grammar must be one of 'repair', 'sequitur', got {grammar!r}")
 
     # Invert word->[positions] to position->word, then order by position.
     position_to_word = {}
@@ -562,13 +573,14 @@ def find_discords_rra(
 
     sax_str = " ".join(position_to_word[p] for p in indexes)
 
-    grammar = str_to_repair_grammar(sax_str)
+    infer = str_to_sequitur_grammar if grammar == "sequitur" else str_to_repair_grammar
+    grammar_rules = infer(sax_str)
 
     # Map each grammar rule's token intervals to time-series intervals, and
     # accumulate a per-point coverage curve.
     intervals = []
     coverage = np.zeros(len(series), dtype=int)
-    for rid, rule in grammar.items():
+    for rid, rule in grammar_rules.items():
         if rid == 0:
             continue  # skip R0
         for t_start, t_end in rule.intervals:
@@ -596,11 +608,9 @@ def find_discords_rra(
     # reported as a discord.
     min_uncovered = max(2, paa_size)
     min_at_end = max(min_uncovered, win_size)
-    zero_rule = grammar.get(-1)
+    zero_rule = grammar_rules.get(-1)
     if zero_rule is None:
-        from saxpy.repair import RepairRule
-
-        zero_rule = RepairRule(rule_id=-1, rule_string="xxx", expanded_rule_string="xxx")
+        zero_rule = GrammarRule(rule_id=-1, rule_string="xxx", expanded_rule_string="xxx")
     in_interval = False
     start = -1
     for i in range(len(coverage)):
@@ -619,7 +629,7 @@ def find_discords_rra(
         zero_rule.occurrences.append(start)
         zero_rule.intervals.append((start, len(coverage)))
     if zero_rule.intervals:
-        grammar[-1] = zero_rule
+        grammar_rules[-1] = zero_rule
 
     if not intervals:
         return []
@@ -657,7 +667,7 @@ def find_discords_rra(
             lo, hi = start_range[length]
             iv.candidate = lo < max(0, iv.start - length) or hi >= iv.end
 
-    rule_frequency = {rid: len(rule.intervals) for rid, rule in grammar.items()}
+    rule_frequency = {rid: len(rule.intervals) for rid, rule in grammar_rules.items()}
     for iv in intervals:
         iv.cover = float(coverage[iv.start : iv.end].mean())
     intervals.sort(key=lambda iv: rule_frequency.get(iv.rule_id, 0))
@@ -677,7 +687,7 @@ def find_discords_rra(
         d, _ = _find_best_rra_discord(
             series,
             win_size,
-            grammar,
+            grammar_rules,
             indexes,
             intervals,
             global_visited,

@@ -5,9 +5,9 @@ import warnings
 from sklearn.exceptions import ConvergenceWarning
 
 # saxpy.paa and saxpy.znorm are the functions, so the modules come from importlib
-alphabet, impute, paa, sax, znorm = (
+alphabet, impute, paa, repair, sax, sequitur, znorm = (
     importlib.import_module(f"saxpy.{name}")
-    for name in ("alphabet", "impute", "paa", "sax", "znorm")
+    for name in ("alphabet", "impute", "paa", "repair", "sax", "sequitur", "znorm")
 )
 
 
@@ -47,3 +47,13 @@ def test_znorm_doctests():
 def test_impute_doctests():
     """Test NaN imputation module doctests."""
     run_doctests(impute)
+
+
+def test_repair_doctests():
+    """Test RePair module doctests."""
+    run_doctests(repair)
+
+
+def test_sequitur_doctests():
+    """Test Sequitur module doctests."""
+    run_doctests(sequitur)

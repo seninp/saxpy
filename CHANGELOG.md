@@ -25,6 +25,30 @@ All notable changes to saxpy are documented here. This project adheres to
   zone, and only such rule intervals are candidates. In the search, uncovered stretches keep their
   order among themselves, but an exact tie in nearest-neighbour distance between one of them and a
   rule interval can break the other way.
+- **`str_to_repair_grammar`: a rule's `rule_string` is its right-hand side,** the digram the rule
+  replaces (`'R3 bac'`). It was the rule's own name (`'R4'`); that is `f"R{rule.rule_id}"`. R0's
+  `rule_string` and every rule's expansion, occurrences and intervals are those of 2.4.0. The
+  field now means the same in RePair and Sequitur grammars, and the same as in jmotif-R 1.4.0.
+
+### Added
+- **Sequitur grammars: `str_to_sequitur_grammar`** infers from a token string the grammar that
+  jmotif-gi 2.2.0 infers: the same rules, rule numbers and occurrences on each of the 24,049
+  strings compared. It returns what `str_to_repair_grammar` returns. Rules are numbered in the
+  order in which R0, then R1, and so on, first name them. As in jmotif-gi, a grammar can contain
+  the same digram twice, or a rule named once (see the README), and a token that contains `R`, `$`
+  or a backslash, or is an integer of 100000 or more, raises `ValueError`. The code is a port of
+  jmotif-gi's, which is Eibe Frank's Java port of Sequitur, adapted for jMotif by Manfred Lerner
+  and Pavel Senin.
+- **`find_discords_rra(..., grammar="sequitur")`** takes its candidates from a Sequitur grammar,
+  as GrammarViz does by default. On the 11 settings compared it returns the discords of
+  GrammarViz's master after 3.1.0 (2d00ae8): the same spans, rule numbers and distances. On an
+  exact tie in nearest-neighbour distance between a stretch no rule covers and a rule interval,
+  GrammarViz ranks the stretch first; saxpy keeps the one its rarest-first order reaches first,
+  which can be the rule interval, as on its RePair path. Of 1,269 settings compared, 2 differ from
+  GrammarViz when 3 to 5 discords are asked for, and 9 when 10 are; every difference is such a
+  tie. The default, `grammar="repair"`, gives the results it gave without the argument.
+- **`GrammarRule`** is the class of a rule of either grammar. `RepairRule` is kept as another
+  name for it.
 
 ### Other
 - **Repository:** CI also runs the tests on Python 3.14 and 3.15, which the package classifiers

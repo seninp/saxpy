@@ -28,14 +28,16 @@ from dataclasses import dataclass, field
 
 
 @dataclass
-class RepairRule:
+class GrammarRule:
     """A single grammar rule (or R0, the compressed top-level string).
 
-    ``rule_id`` 0 is R0. ``expanded_rule_string`` is the full terminal expansion
-    of the rule (space-joined, no trailing space). ``occurrences`` are the
-    left-symbol token positions where the rule applies, and ``intervals`` the
-    corresponding ``(start, end)`` token spans (``end - start`` equals the number
-    of spaces in the expansion, i.e. one less than the token count).
+    ``rule_id`` 0 is R0. ``rule_string`` is the rule's right-hand side: tokens and
+    rule names (``R`` plus a rule id), space-joined. ``expanded_rule_string`` is the
+    full terminal expansion of the rule (space-joined, no trailing space).
+    ``occurrences`` are the left-symbol token positions where the rule applies, and
+    ``intervals`` the corresponding ``(start, end)`` token spans (``end - start``
+    equals the number of spaces in the expansion, i.e. one less than the token
+    count).
     """
 
     rule_id: int
@@ -43,6 +45,10 @@ class RepairRule:
     expanded_rule_string: str = ""
     occurrences: list = field(default_factory=list)
     intervals: list = field(default_factory=list)
+
+
+# The name of GrammarRule before Sequitur grammars shared the type.
+RepairRule = GrammarRule
 
 
 class _Symbol:
@@ -69,7 +75,7 @@ class _Guard(_Symbol):
     def __init__(self, rule, str_index):
         # A guard occupies the left symbol's original position, so it stays
         # reachable as r0[str_index] for later digram bookkeeping.
-        super().__init__(rule.rule_string, str_index)
+        super().__init__(f"R{rule.rule_id}", str_index)
         self.rule = rule
 
     def is_guard(self):
@@ -182,14 +188,17 @@ def str_to_repair_grammar(s):
             string from :func:`saxpy.sax.sax_via_window`).
 
     Returns:
-        A ``dict`` mapping ``rule_id -> RepairRule``. Rule 0 is R0, the
+        A ``dict`` mapping ``rule_id -> GrammarRule``. Rule 0 is R0, the
         compressed top-level string; its ``expanded_rule_string`` is the
-        original input (with a trailing space, as in the reference).
+        original input (with a trailing space, as in the reference). The
+        ``rule_string`` of any other rule is the digram it replaces.
 
     Examples:
         >>> g = str_to_repair_grammar("abc abc cba cba bac xxx abc abc cba cba bac")
         >>> g[0].rule_string
         'R4 xxx R4'
+        >>> g[4].rule_string
+        'R3 bac'
         >>> g[4].expanded_rule_string
         'abc abc cba cba bac'
     """
@@ -206,7 +215,7 @@ def str_to_repair_grammar(s):
 
     if not tokens:
         # Empty input: a degenerate grammar with only R0.
-        r0 = RepairRule(rule_id=0, rule_string="", expanded_rule_string=s)
+        r0 = GrammarRule(rule_id=0, rule_string="", expanded_rule_string=s)
         r0.occurrences.append(-1)
         r0.intervals.append((0, str_length))
         return {0: r0}
@@ -253,7 +262,7 @@ def str_to_repair_grammar(s):
 
         rule_id = next_rule_id
         next_rule_id += 1
-        rule_string = "R" + str(rule_id)
+        rule_name = "R" + str(rule_id)
 
         # Expanded string is computed BEFORE the occurrence loop, while the
         # links at the leftmost occurrence are still pristine.
@@ -265,7 +274,7 @@ def str_to_repair_grammar(s):
         )
         expanded = left + " " + right
 
-        rule = RepairRule(rule_id=rule_id, rule_string=rule_string, expanded_rule_string=expanded)
+        rule = GrammarRule(rule_id=rule_id, rule_string=entry.digram, expanded_rule_string=expanded)
         rules[rule_id] = rule
 
         # Insertion-ordered set: a plain Python ``set`` would iterate in an
@@ -307,7 +316,7 @@ def str_to_repair_grammar(s):
                     del digram_table[ole_left_digram]
                     new_digrams.pop(ole_left_digram, None)
 
-                new_left_digram = prev_not_null.payload.to_string() + " " + rule_string
+                new_left_digram = prev_not_null.payload.to_string() + " " + rule_name
                 digram_table[new_left_digram].append(prev_not_null.payload.str_index)
                 new_digrams[new_left_digram] = None
 
@@ -326,7 +335,7 @@ def str_to_repair_grammar(s):
                     del digram_table[ole_right_digram]
                     new_digrams.pop(ole_right_digram, None)
 
-                new_right_digram = rule_string + " " + next_not_null.payload.to_string()
+                new_right_digram = rule_name + " " + next_not_null.payload.to_string()
                 digram_table[new_right_digram].append(curr_sym.payload.str_index)
                 new_digrams[new_right_digram] = None
 
@@ -353,7 +362,7 @@ def str_to_repair_grammar(s):
 
     # Assemble results.
     result = {}
-    r0_rule = RepairRule(rule_id=0, rule_string=r0_string, expanded_rule_string=s)
+    r0_rule = GrammarRule(rule_id=0, rule_string=r0_string, expanded_rule_string=s)
     r0_rule.occurrences.append(-1)
     r0_rule.intervals.append((0, str_length))
     result[0] = r0_rule
