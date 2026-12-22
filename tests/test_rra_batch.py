@@ -50,10 +50,12 @@ def reference(
     for every random-order scan. The lines marked ``# changed`` end an occurrence where the
     last window of its last token's run ends (ruling 2026-12-15), worked out apart from
     ``saxpy.rra._run_end``: the token of window p is the last token that starts at or before
-    p. It calls today's ``_span_znorm`` and ``_normalized_distance``, which this change leaves
-    alone; it shares them with saxpy, so the bits of the z-norm path rest on the golden values
-    in ``test_rra_exclusion.py``, ``test_fast_paths.py`` and
-    ``test_span_znorm_has_the_bits_of_2_3_0`` below. Do not edit it to follow saxpy.
+    p. The lines marked ``# tie`` rank an uncovered stretch (rule -1) above a rule interval at an
+    equal nn distance (ruling 2026-12-21). The reference calls today's ``_span_znorm`` and
+    ``_normalized_distance``, which the block change leaves alone; it shares them with saxpy, so
+    the bits of the z-norm path rest on the golden values in ``test_rra_exclusion.py``,
+    ``test_fast_paths.py`` and ``test_span_znorm_has_the_bits_of_2_3_0`` below. Edit it only on
+    a ruling, never to follow saxpy.
     """
     best_position = -1
     best_length = -1
@@ -130,7 +132,8 @@ def reference(
             if stops is not None and candidates:  # added
                 stops.append((examined, abandoned))  # added
 
-        if np.isfinite(nn_distance) and nn_distance > best_distance:
+        key = (nn_distance, c.rule_id == -1)  # tie
+        if np.isfinite(nn_distance) and key > (best_distance, best_rule == -1):  # tie
             best_distance = nn_distance
             best_position = c.start
             best_length = c.end - c.start

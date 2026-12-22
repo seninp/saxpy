@@ -86,8 +86,9 @@ def test_three_discords_equal_exhaustive_search(monkeypatch, seed, nr):
 
 
 def test_tie_goes_to_the_first_candidate():
-    """[55, 89) and [139, 171) are each other's nearest neighbour, at the same distance; the
-    first in RRA's candidate order is reported first, and the other next."""
+    """[55, 89) and [139, 171), both rule intervals, are each other's nearest neighbour, at
+    the same distance; the first in RRA's candidate order is reported first, and the other
+    next."""
     found = find_discords_rra(_walk(5, 300), 30, 4, 4, "exact", 0.01, 3)
     assert [(d.start, d.end) for d in found] == [(263, 297), (55, 89), (139, 171)]
     assert found[1].nn_distance == found[2].nn_distance

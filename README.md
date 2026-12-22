@@ -479,19 +479,17 @@ length, looks far from everything. On ecg0606 with window 100, PAA 8, alphabet 8
 alphabet 4, HOT-SAX's top discord is [430, 530). RRA's two discords at those settings are
 [431, 532) and [318, 419) under `"none"`, and [383, 494) and [670, 784) under `"exact"`. Under
 `"mindist"` they are [449, 479), a stretch no rule covers, and [1455, 1595). `"none"` is the
-default of `find_discords_rra` (`sax_via_window` defaults to `"exact"`).
+default of `find_discords_rra` (`sax_via_window` defaults to `"exact"`). On an exact tie in
+nearest-neighbour distance between an uncovered stretch and a rule interval, RRA reports the
+stretch first, as GrammarViz and jmotif-R do.
 
 `grammar` is `"repair"`, the default, or `"sequitur"`, in lower case. With `"sequitur"` the rules
 come from [`str_to_sequitur_grammar`](#sequitur-grammars), as in GrammarViz, whose command line uses
 Sequitur by default; the search is the same, and `rule_id` is a Sequitur rule number. On ecg0606 at
 window 100, PAA 4, alphabet 4 the two discords are then [431, 532) and [318, 419) under `"none"`, as
 with RePair; [419, 524) and [1715, 1874) under `"exact"`; and [475, 479), a stretch no rule covers,
-and [966, 1151) under `"mindist"`. On an exact tie in nearest-neighbour distance between a stretch
-no rule covers and a rule interval, GrammarViz ranks the stretch first; saxpy keeps the one its
-rarest-first order reaches first, which can be the rule interval, as on a RePair grammar. Of 1,269
-settings compared with GrammarViz, 2 differ when 3 to 5 discords are asked for, and 9 when 10 are.
-Every difference is such a tie: a copy of saxpy that ranks the uncovered stretches first differs in
-none.
+and [966, 1151) under `"mindist"`. saxpy returns GrammarViz's discords on each of 1,269 settings
+with 10 discords asked for, and on each of 552 more with 2, 3 and 10.
 
 RRA compares the same grammar spans many times, so it caches each z-normalized span for the whole
 search. `span_cache_mb` caps that cache (default 256 MiB); `0` disables it and `None` removes the
@@ -598,9 +596,8 @@ compared (4.2 million tokens: hand-written, random and constructed strings, and 
 (ecg0606, three random walks and a sine with a bump, under `"none"`, `"exact"` and `"mindist"`): the
 same top three spans, the same rule number for every discord that is a rule interval, and the same
 distances to the last bit. The comparison used GrammarViz's master after 3.1.0 (2d00ae8), which asks
-for the window's length at a series end, as saxpy does. In a wider comparison of 1,269 settings
-every difference is an exact tie in distance between a stretch no rule covers and a rule interval;
-[RRA discords](#rra-discords) gives the counts.
+for the window's length at a series end, as saxpy does. The wider comparison under
+[RRA discords](#rra-discords) gives the same discords too.
 
 SAX-VSM uses the same TF\*IDF weight in saxpy, jmotif-R (1.3.3 and 1.4.0) and sax-vsm 2.1.2: **log1p
 term frequency, `ln(1 + tf)`, with a natural-log IDF, `ln(N / df)`**. In a cross-implementation
