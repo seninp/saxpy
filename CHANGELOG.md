@@ -5,6 +5,8 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+## [2.5.0] — 2026-12-23
+
 ### Results change
 - **RRA under numerosity reduction (`"exact"`, `"mindist"`): a rule occurrence ends where the last
   window of its last word's run ends,** as in jmotif-gi 2.2.0 (`GIUtils.toTimeSeriesInterval`).
@@ -24,8 +26,8 @@ All notable changes to saxpy are documented here. This project adheres to
   a rule interval less often has an interval of its length that starts outside its exclusion
   zone, and only such rule intervals are candidates.
 - **RRA: on an exact tie in nearest-neighbour distance between a stretch that no rule covers and a
-  rule interval, the stretch ranks first,** with either grammar, as in GrammarViz and jmotif-R
-  (ruling 2026-12-21). saxpy kept whichever its rarest-first order reached first, which could be
+  rule interval, the stretch ranks first,** with either grammar, as in GrammarViz and jmotif-R.
+  saxpy kept whichever its rarest-first order reached first, which could be
   the rule interval. Results change only on such a tie; up to the tie, the search visits the
   candidates in the same order and computes the same distances. Of 9,900 RePair configurations
   compared with jmotif-R's master (d6d02db), 75 differed and none differ now.
@@ -56,6 +58,9 @@ All notable changes to saxpy are documented here. This project adheres to
   now list; macOS runs only the oldest and the newest, 3.10 and 3.15.
 - **Repository:** CI type-checks `benchmarks/` with mypy as well as `saxpy/`. The mypy errors
   it reported are fixed; the scripts do the same work.
+- **Repository:** `benchmarks/rule_density.py` computes the rule density curve (RePair rule
+  occurrences over each point, counted as `find_discords_rra` counts its coverage) and draws it;
+  `benchmarks/density_ucr.py` runs five density methods on the UCR anomaly archive.
 - **Repository:** the test suite has 380 cases instead of 1,862 and runs in about a quarter of
   the time; pinned values in `tests/test_pins_*.py` replace its copies of old library code. It
   will miss some faults the full suite catches: of planted faults that either suite killed, it
