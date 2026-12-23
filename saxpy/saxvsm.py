@@ -50,7 +50,7 @@ def manyseries_to_wordbag(
     return _merge_bags(
         [
             series_to_wordbag(
-                np.squeeze(np.asarray(row)),
+                np.atleast_1d(np.squeeze(np.asarray(row))),
                 win_size,
                 paa_size,
                 alphabet_size,
@@ -485,7 +485,7 @@ def classification_accuracy(
     for true_label, series_list in test_data.items():
         for series in series_list:
             predicted = _classify_series(
-                np.squeeze(np.asarray(series)),
+                np.atleast_1d(np.squeeze(np.asarray(series))),
                 tfidf,
                 cache,
                 win_size,

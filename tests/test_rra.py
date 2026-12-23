@@ -35,9 +35,15 @@ def test_rra_span_cache_budget_does_not_change_results(budget):
     assert got == ref
 
 
-def test_rra_rejects_negative_span_cache_budget():
-    with pytest.raises(ValueError):
-        find_discords_rra(_ecg(), 100, 4, 4, span_cache_mb=-1)
+def test_rra_checks_the_span_cache_budget():
+    """Issue #69: NaN raises as a negative value does; inf and an int beyond float range
+    are budgets, as in 2.5.0."""
+    for budget in (-1, float("nan"), np.float32("nan")):
+        with pytest.raises(ValueError, match="span_cache_mb must be >= 0 or None"):
+            find_discords_rra(_ecg(), 100, 4, 4, span_cache_mb=budget)
+    ref = find_discords_rra(_ecg(), 100, 4, 4)
+    for budget in (float("inf"), 10**400):
+        assert find_discords_rra(_ecg(), 100, 4, 4, span_cache_mb=budget) == ref
 
 
 def test_paa2_matches_reference():

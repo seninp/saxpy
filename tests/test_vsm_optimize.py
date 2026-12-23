@@ -104,3 +104,41 @@ def test_cv_error_takes_a_paa_size_equal_to_the_window():
 def test_cv_error_rounds_its_parameters():
     assert cv_error(ROWS, LABELS, (7.6, 3.6, 2.6)) == cv_error(ROWS, LABELS, (8, 4, 3)) == 0.0
     assert cv_error(ROWS, LABELS, (7, 3, 2)) == 0.5  # what truncation would give
+
+
+# "error": NumPy before 1.24 stacked ragged rows into an object array with a warning
+@pytest.mark.filterwarnings("error")
+def test_cv_error_and_optimize_accept_series_of_different_lengths():
+    """Issue #68: series of different lengths work in cv_error and optimize_parameters."""
+    uneven = [
+        np.arange(20.0),
+        2 * np.arange(26.0) + 1,
+        np.arange(22.0) + 3,
+        np.sin(np.arange(24.0)),
+        np.cos(np.arange(18.0)),
+        np.sin(np.arange(28.0) + 1),
+    ]
+    assert cv_error(uneven, LABELS, (8, 4, 3)) == 0.0
+    assert cv_error(uneven, LABELS, (8, 4, 3), nfolds=3, random_state=0) == 0.0
+    out = optimize_parameters(uneven, LABELS, bounds=((6, 12), (2, 6), (2, 4)), max_iter=2)
+    assert out["cv_error"] == 0.0
+
+
+@pytest.mark.parametrize("params", [(0, 0, 3), (0.4, 0.4, 3), (0, 1, 3), (0, 2, 3), (-2, -2, 3)])
+def test_cv_error_rejects_a_window_below_one_first(params):
+    """Issue #69: a rounded window below 1 raises, whatever the PAA size. 2.5.0 returned 1.0
+    when the PAA size exceeded it and failed in znorm or PAA otherwise."""
+    with pytest.raises(ValueError, match="^win_size must be a positive integer.$"):
+        cv_error(ROWS, LABELS, params)
+
+
+def test_cv_error_scores_a_window_at_and_one_past_the_series_length():
+    assert cv_error(ROWS, LABELS, (24, 4, 3)) == 0.0  # 24 points: one word per row
+    assert cv_error(ROWS, LABELS, (25, 4, 3)) == 1.0  # no word: a miss, not an error
+    # The check reads the rounded window: 0.6 rounds to 1.
+    assert cv_error(ROWS, LABELS, (0.6, 0.6, 3)) == cv_error(ROWS, LABELS, (1, 1, 3))
+
+
+def test_cv_error_takes_one_point_series():
+    """Issue #69: a one-point row stays 1-D; np.squeeze made it 0-D, and IndexError."""
+    assert cv_error([[1.0], [2.0], [3.0], [4.0]], [1, 1, 2, 2], [1, 1, 3]) == 1.0
