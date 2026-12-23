@@ -74,6 +74,7 @@ def test_the_curve_holds_more_occurrences_at_one_point_than_a_small_integer() ->
 def test_a_series_shorter_than_the_window_has_a_flat_curve_and_no_window() -> None:
     curve = rd.rule_density(np.arange(50.0), 100)
     assert curve.tolist() == [0] * 50
+    assert rd.rule_density(np.arange(50.0), 51).tolist() == [0] * 50  # one past the length
     assert rd.window_means(curve, 100).size == 0
     assert rd.lowest_windows(rd.window_means(curve, 100), 100) == []
 

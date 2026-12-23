@@ -5,6 +5,36 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Now an error
+- **`sax_via_window` raises `ValueError: win_size cannot exceed the series length.`** for an
+  integer `win_size` above the series length (its first dimension), an empty series included,
+  as RRA and HOT-SAX do. It returned `{}`, so `series_to_wordbag`, `manyseries_to_wordbag`,
+  `train_tfidf`, `classification_accuracy` and `classify_series` gave empty TF-IDF vectors,
+  accuracy 0.0 and `None` predictions; they now raise too. An input that raised in 2.5.0 raises
+  the same error, except an over-length SAX-REPEAT window, which raised "alphabet_size=N exceeds
+  the 0 multi-dimensional SAX vectors available to cluster". `cv_error` still gives a series
+  shorter than the window an empty word bag, so DIRECT scores a window longer than every series 1.0 instead of stopping (#67).
+- **`cv_error` raises `ValueError: win_size must be a positive integer.` for a rounded window
+  below 1,** the message of the discord searches, before its PAA and alphabet checks. It returned
+  1.0 when the PAA size exceeded the window or the alphabet was out of range, and otherwise
+  failed inside `znorm` (`Cannot z-normalize an empty series.`) or PAA (`PAA segment size must be
+  a positive integer.`). DIRECT reaches such a window only with a lower window bound below 0.5;
+  the default bounds start at 10 (#69).
+- **`early_abandoned_euclidean` rejects inputs of different lengths and a negative or NaN
+  `upper_limit`.** A negative cutoff squared to a positive bound, a NaN cutoff never abandoned,
+  and inputs of different lengths were cut to the first one's length or raised `IndexError`.
+  No saxpy search calls it (#69).
+- **`find_discords_rra` rejects `span_cache_mb=float("nan")`** with the message it gives for a
+  negative value. NaN passed the `< 0` check and turned the span cache off (#69).
+
+### Fixes
+- **`cv_error` and `optimize_parameters` accept training series of different lengths,** as
+  `train_tfidf` and `classify_series` do. `cv_error` stacked them with `np.asarray`, which raised
+  `ValueError` with NumPy 1.24 and later, and built an object array with a warning before (#68).
+- **`manyseries_to_wordbag`, `train_tfidf`, `classification_accuracy` and `cv_error` accept
+  one-point series** (window 1, PAA 1), as `series_to_wordbag` does. `np.squeeze` turned such a
+  series into a 0-D array, and `sax_via_window` raised `IndexError` (#69).
+
 ## [2.5.0] — 2026-12-23
 
 ### Results change

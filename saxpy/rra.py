@@ -515,8 +515,9 @@ def find_discords_rra(
             When the budget fills, stored spans are still reused and further
             spans are computed on every call. A budget well below the search's
             working set gains little, so treat it as a memory bound rather than
-            a dial. ``0`` disables the cache and ``None`` removes the limit. The
-            results are identical for every setting.
+            a dial. ``0`` disables the cache and ``None`` removes the limit; a
+            negative value or NaN raises ``ValueError``. The results are identical
+            for every setting.
         grammar: the grammar the rules come from: ``"repair"`` (the default,
             :func:`saxpy.repair.str_to_repair_grammar`) or ``"sequitur"``
             (:func:`saxpy.sequitur.str_to_sequitur_grammar`, the grammar GrammarViz
@@ -551,7 +552,7 @@ def find_discords_rra(
     _check_num_discords(num_discords)
     series = np.asarray(_impute(series), dtype=float)
     _check_win_size(win_size, len(series))
-    if span_cache_mb is not None and span_cache_mb < 0:
+    if span_cache_mb is not None and not span_cache_mb >= 0:  # NaN too
         raise ValueError("span_cache_mb must be >= 0 or None.")
 
     # SAX words per window. Pass nr_strategy through explicitly -- sax_via_window

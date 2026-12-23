@@ -163,4 +163,5 @@ def test_multidimensional_modes_keep_their_errors(ecg, flat_stretches):
     for sax_type in ("energy", "independent"):
         with pytest.raises(ValueError, match="Must pass a multidimensional time-series"):
             sax_via_window(series[:, 0], 5, 2, 3, sax_type=sax_type)
-        assert dict(sax_via_window(series, 101, 2, 3, sax_type=sax_type)) == {}  # no window
+        with pytest.raises(ValueError, match="win_size cannot exceed the series length"):
+            sax_via_window(series, 101, 2, 3, sax_type=sax_type)  # no window (issue #67)

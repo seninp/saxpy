@@ -106,10 +106,10 @@ def cv_error(
 
     Parameters
     ----------
-    train_data : array-like, shape (n_samples, series_length)
-        One training series per row.
+    train_data : array-like or sequence of 1-D array-like
+        One training series per item; the series may differ in length.
     train_labels : array-like, shape (n_samples,)
-        Class label per row (any hashable label).
+        Class label per series (any hashable label).
     params : sequence of float, length 3
         Continuous ``(window, paa, alphabet)`` point; rounded to ints internally
         (mirrors Java ``Math.round`` / R ``round``).
@@ -132,9 +132,12 @@ def cv_error(
     Returns
     -------
     float
-        A value in ``[0.0, 1.0]``. Returns ``1.0`` immediately when ``paa > win``
+        A value in ``[0.0, 1.0]``. A rounded window below 1 raises ``ValueError``
+        first. Returns ``1.0`` immediately when ``paa > win``
         (mirrors Java's early return and avoids ``sax_via_window``'s
-        ``ValueError``) or when the rounded alphabet falls outside ``[2, 20]``.
+        ``ValueError``) or when the rounded alphabet falls outside ``[2, 20]``. A
+        series shorter than the rounded window gives an empty word bag, so a window
+        longer than every series gives 1.0.
         For LOOCV the error is the global misclassified/n ratio (Java's
         ``missclassified / totalSamples``); for k-fold it is the mean per-fold
         error (R's ``mean(errors)``) -- these coincide only for equal-sized
@@ -151,6 +154,8 @@ def cv_error(
     _check_strategy(nr_strategy)
     train_data = _impute_each(train_data)
     win, paa, alphabet = _round_params(params)
+    if win < 1:
+        raise ValueError("win_size must be a positive integer.")
 
     # Guard before any SAX call: paa>win would crash sax_via_window, and an
     # out-of-range alphabet has no valid letters. Both are penalized, not raised.
@@ -159,20 +164,21 @@ def cv_error(
     if alphabet < _MIN_ALPHABET or alphabet > _MAX_ALPHABET:
         return 1.0
 
-    data = np.asarray(train_data)
     labels = np.asarray(train_labels)
-    n_samples = data.shape[0]
+    n_samples = len(train_data)
     classes = list(dict.fromkeys(labels.tolist()))
 
     folds = _make_folds(n_samples, nfolds, random_state)
 
     # Each row's word bag, converted on first use: the same calls, in the same order, as
-    # converting the rows of every fold, but each only once.
+    # converting the rows of every fold, but each only once. A row shorter than the window
+    # gets an empty bag (sax_via_window would raise), so DIRECT sees a penalty, not an error.
     @functools.cache
     def series_bag(i):
-        return series_to_wordbag(
-            np.squeeze(np.asarray(data[i])), win, paa, alphabet, nr_strategy, znorm_threshold
-        )
+        row = np.atleast_1d(np.squeeze(np.asarray(train_data[i])))
+        if win > len(row):
+            return {}
+        return series_to_wordbag(row, win, paa, alphabet, nr_strategy, znorm_threshold)
 
     total_misclassified = 0
     fold_errors = []

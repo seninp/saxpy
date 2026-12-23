@@ -47,7 +47,15 @@ def squared_distances_t(windows_t, ref):
 
 
 def early_abandoned_euclidean(a, b, upper_limit):
-    """Compute a Euclidean distance value in early abandoning fashion."""
+    """Compute a Euclidean distance value in early abandoning fashion.
+
+    Raises ``ValueError`` if ``a`` and ``b`` differ in length or if ``upper_limit`` is
+    negative or NaN.
+    """
+    if len(a) != len(b):
+        raise ValueError(f"a and b must have the same length, got {len(a)} and {len(b)}.")
+    if not upper_limit >= 0:  # NaN too
+        raise ValueError(f"upper_limit must be >= 0, got {upper_limit!r}.")
     lim = upper_limit * upper_limit
     res = 0.0
     for i in range(0, len(a)):
