@@ -33,13 +33,7 @@ are never reused. Nothing recurses, so neither a long chain of matches nor a dee
 hierarchy can exhaust the interpreter's stack.
 """
 
-import re
-
-from saxpy.repair import GrammarRule
-
-# jmotif-gi (GIUtils.checkTokens) rejects these tokens: its rule strings name rules "R" plus a
-# number, and it stores a reference to rule r as the string 100000 + r.
-_RESERVED = re.compile(r"[R$\\]|\A\+?0*[1-9][0-9]{5,}\Z")
+from saxpy.repair import GrammarRule, _check_tokens
 
 
 def _infer(seq, n_terminals):
@@ -149,26 +143,25 @@ def str_to_sequitur_grammar(s):
     a rule named once (see the module text).
 
     Args:
-        s: the input string, tokens separated by single spaces (e.g. a SAX
-            string from :func:`saxpy.sax.sax_via_window`). As in jmotif-gi, a token must not
-            contain ``R``, ``$`` or a backslash, or be an integer of 100000 or more. A leading
-            space, a trailing space or two adjacent spaces make an empty token, which
-            jmotif-gi skips.
+        s: the input string, tokens separated by spaces (e.g. a SAX string from
+            :func:`saxpy.sax.sax_via_window`). As in jmotif-gi, only a space separates tokens,
+            and a leading, a trailing or a repeated space makes no token.
 
     Returns:
         A ``dict`` mapping ``rule_id -> GrammarRule``, in ascending id. Rule 0 is R0, reported
-        as RePair's R0: its ``expanded_rule_string`` is the input with a trailing space, its
-        occurrence ``-1`` and its interval ``(0, number of tokens)``. The other rules are
-        numbered in the order in which R0, then R1, and so on, first name them, so a rule can
-        name a rule with a higher number. ``rule_string`` is the rule's right-hand side, which
-        can be longer than two symbols. ``occurrences`` are the token positions of every copy
-        of the rule in the parse of the input, ascending; a rule named inside another rule
-        has one for each copy of that rule.
+        as RePair's R0: its ``expanded_rule_string`` is the tokens joined by single spaces,
+        with a trailing space, its occurrence ``-1`` and its interval ``(0, number of tokens)``.
+        The other rules are numbered in the order in which R0, then R1, and so on, first name
+        them, so a rule can name a rule with a higher number. ``rule_string`` is the rule's
+        right-hand side, which can be longer than two symbols. ``occurrences`` are the token
+        positions of every copy of the rule in the parse of the input, ascending; a rule
+        named inside another rule has one for each copy of that rule.
 
     Raises:
         TypeError: ``s`` is not a string.
-        ValueError: a token is one of those jmotif-gi rejects. The position in the message
-            counts empty tokens.
+        ValueError: a token contains ``R``, ``$`` or a backslash, or is an integer of 100000
+            or more, as jmotif-gi rejects; the message names the token and its position,
+            counted in tokens from 0.
 
     Examples:
         >>> g = str_to_sequitur_grammar("a b c d b c a b c d b c")
@@ -181,17 +174,11 @@ def str_to_sequitur_grammar(s):
     """
     if not isinstance(s, str):
         raise TypeError("Sequitur input must be a string of space-delimited tokens.")
-    tokens = s.split(" ")
+    tokens = [t for t in s.split(" ") if t]
+    _check_tokens(tokens)
     ids = {}
     seq = [ids.setdefault(token, len(ids)) for token in tokens]
     names = list(ids)
-    for token in names:
-        if _RESERVED.search(token):
-            raise ValueError(
-                f"token {token!r} at position {tokens.index(token)} is reserved for rule "
-                "names: a token must not contain R, $ or a backslash, or be an integer of "
-                "100000 or more."
-            )
     n_terminals = len(names)
     sym, nxt, guard = _infer(seq, n_terminals)
 
@@ -246,7 +233,8 @@ def str_to_sequitur_grammar(s):
         walk += [(q, start + offset) for q, offset in reversed(named[r])]
 
     rule_strings = [" ".join(f"R{-v}" if v < 0 else names[v] for v in body) for body in bodies]
-    grammar = {0: GrammarRule(0, rule_strings[0], s + " ", [-1], [(0, len(tokens))])}
+    r0_expanded = " ".join(tokens) + " "
+    grammar = {0: GrammarRule(0, rule_strings[0], r0_expanded, [-1], [(0, len(tokens))])}
     for r in range(1, len(bodies)):
         starts, last = occurrences[r], size[r] - 1
         expansion = " ".join(tokens[starts[0] : starts[0] + size[r]])

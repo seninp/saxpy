@@ -66,7 +66,8 @@ GOLDEN = [
 def test_grammar_is_the_one_of_jmotif_gi(text, r0, rules):
     """R0 is reported as RePair's R0; a rule's intervals follow from its occurrences and the
     number of words in its expansion."""
-    expected = [GrammarRule(0, r0, text + " ", [-1], [(0, text.count(" ") + 1)])]
+    n_tokens = len(text.split())
+    expected = [GrammarRule(0, r0, text + " ", [-1], [(0, n_tokens)])]
     for rule_string, expansion, occurrences in rules:
         intervals = [(o, o + expansion.count(" ")) for o in occurrences]
         expected.append(GrammarRule(len(expected), rule_string, expansion, occurrences, intervals))
@@ -144,3 +145,14 @@ def test_a_deep_rule_hierarchy_needs_no_recursion():
         sys.setrecursionlimit(limit)
     assert len(grammar) == 99
     assert grammar[1].rule_string == "R2 t98"
+
+
+def test_sequitur_ignores_extra_spaces():
+    """Issue #69: repeated, leading or trailing spaces do not become empty tokens."""
+    assert str_to_sequitur_grammar("a  b a  b") == str_to_sequitur_grammar("a b a b")
+    assert str_to_sequitur_grammar("  a b a b  ") == str_to_sequitur_grammar("a b a b")
+    assert str_to_sequitur_grammar("   ") == {0: GrammarRule(0, "", " ", [-1], [(0, 0)])}
+    assert len(str_to_sequitur_grammar("a\tb a\tb")) == 1  # a tab is part of a token
+    # the position in the message counts tokens; 2.5.0 counted the empty pieces (4)
+    with pytest.raises(ValueError, match=re.escape("token 'R1' at position 1 is reserved")):
+        str_to_sequitur_grammar("  a  R1")

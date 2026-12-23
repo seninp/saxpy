@@ -23,7 +23,7 @@ their rule numbering, and sometimes the rules themselves, can differ from this p
 """
 
 import heapq
-from collections import defaultdict
+import re
 from dataclasses import dataclass, field
 
 
@@ -146,21 +146,31 @@ class _PriorityQueue:
             return digram
         return None
 
-    def contains_digram(self, digram_string):
-        return digram_string in self.nodes
-
     def update_digram_frequency(self, digram_string, new_value):
         digram = self.nodes.get(digram_string)
-        if digram is None:
-            return None
-        if new_value == digram.freq:
-            return digram
+        if digram is None or new_value == digram.freq:
+            return
         if new_value < 2:
             del self.nodes[digram_string]
-            return None
+            return
         digram.freq = new_value
         self._push(digram)
-        return digram
+
+
+# jmotif-gi (GIUtils.checkTokens) rejects these tokens: its rule strings name rules "R" plus a
+# number, and it stores a reference to rule r as the string 100000 + r.
+_RESERVED = re.compile(r"[R$\\]|\A\+?0*[1-9][0-9]{5,}\Z")
+
+
+def _check_tokens(tokens):
+    """Raise ``ValueError`` for the first token jmotif-gi rejects, naming it and its position."""
+    for token in dict.fromkeys(tokens):
+        if _RESERVED.search(token):
+            raise ValueError(
+                f"token {token!r} at position {tokens.index(token)} is reserved for rule "
+                "names: a token must not contain R, $ or a backslash, or be an integer of "
+                "100000 or more."
+            )
 
 
 def _count_spaces(s):
@@ -168,30 +178,26 @@ def _count_spaces(s):
     return s.count(" ")
 
 
-def _safe_remove(lst, value):
-    """Remove the first occurrence of ``value`` from ``lst`` if present.
-
-    Mirrors C++ ``erase(std::remove(...))``, which is a no-op when the value is
-    absent.
-    """
-    try:
-        lst.remove(value)
-    except ValueError:
-        pass
-
-
 def str_to_repair_grammar(s):
     """Infer a RePair grammar from a space-delimited string of tokens.
 
     Args:
-        s: the input string, tokens separated by single spaces (e.g. a SAX
-            string from :func:`saxpy.sax.sax_via_window`).
+        s: the input string, tokens separated by spaces (e.g. a SAX string from
+            :func:`saxpy.sax.sax_via_window`). As in jmotif-gi, only a space separates tokens,
+            and a leading, a trailing or a repeated space makes no token.
 
     Returns:
-        A ``dict`` mapping ``rule_id -> GrammarRule``. Rule 0 is R0, the
-        compressed top-level string; its ``expanded_rule_string`` is the
-        original input (with a trailing space, as in the reference). The
-        ``rule_string`` of any other rule is the digram it replaces.
+        A ``dict`` mapping ``rule_id -> GrammarRule``. Rule 0 is R0, the compressed top-level
+        string; its ``expanded_rule_string`` is the tokens joined by single spaces, with a
+        trailing space (as in the reference), and its interval is ``(0, number of tokens)``.
+        The ``rule_string`` of any other rule is the digram it replaces.
+
+    Raises:
+        TypeError: ``s`` is not a string.
+        ValueError: a token contains ``R``, ``$`` or a backslash, or is an integer of 100000
+            or more, as in jmotif-gi and :func:`saxpy.sequitur.str_to_sequitur_grammar` (such
+            a token could clash with a rule name); the message names the token and its
+            position, counted in tokens from 0.
 
     Examples:
         >>> g = str_to_repair_grammar("abc abc cba cba bac xxx abc abc cba cba bac")
@@ -205,19 +211,15 @@ def str_to_repair_grammar(s):
     if not isinstance(s, str):
         raise TypeError("RePair input must be a string of space-delimited tokens.")
 
-    # Append a trailing delimiter, as the reference does, then tokenize.
-    s = s + " "
-    str_length = _count_spaces(s)
-    tokens = s.split(" ")
-    # split() on the trailing space yields a final empty token; drop it.
-    if tokens and tokens[-1] == "":
-        tokens = tokens[:-1]
+    # Tokens are the non-empty pieces between spaces, as jmotif-gi's StringTokenizer gives.
+    tokens = [t for t in s.split(" ") if t]
+    _check_tokens(tokens)
 
     if not tokens:
-        # Empty input: a degenerate grammar with only R0.
-        r0 = GrammarRule(rule_id=0, rule_string="", expanded_rule_string=s)
+        # Empty or space-only input: a degenerate grammar with only R0.
+        r0 = GrammarRule(rule_id=0, rule_string="", expanded_rule_string=" ")
         r0.occurrences.append(-1)
-        r0.intervals.append((0, str_length))
+        r0.intervals.append((0, 0))
         return {0: r0}
 
     next_rule_id = 1
@@ -225,7 +227,44 @@ def str_to_repair_grammar(s):
     # The R0 work string: a fixed-length list of records indexed by original
     # token position, with prev/next links. Records are mutated in place.
     r0 = []
-    digram_table = defaultdict(list)  # digram string -> list of left positions
+    n = len(tokens)  # fixed original token count; boundary tests use this
+
+    # Each digram's occurrences are a doubly linked list over token positions, so appending
+    # one, removing one and reading the leftmost take constant time: digram_table maps a
+    # digram to its list ``occs`` = [head, tail, count], and occ_prev and occ_next hold each
+    # position's links.
+    occ_prev = [-1] * n
+    occ_next = [-1] * n
+    digram_table = {}
+
+    def _add_occ(digram, pos):
+        occ_next[pos] = -1
+        occs = digram_table.get(digram)
+        if occs is None:
+            occ_prev[pos] = -1
+            digram_table[digram] = [pos, pos, 1]
+        else:
+            occ_prev[pos] = occs[1]
+            occ_next[occs[1]] = pos
+            occs[1] = pos
+            occs[2] += 1
+
+    def _remove_occ(digram, pos):
+        """Unlink ``pos`` from the list of ``digram`` and return the digram's new count."""
+        occs = digram_table[digram]
+        p, q = occ_prev[pos], occ_next[pos]
+        if p == -1:
+            occs[0] = q
+        else:
+            occ_next[p] = q
+        if q == -1:
+            occs[1] = p
+        else:
+            occ_prev[q] = p
+        occs[2] -= 1
+        if occs[2] == 0:
+            del digram_table[digram]
+        return occs[2]
 
     old_token = None
     for i, token in enumerate(tokens):
@@ -233,31 +272,34 @@ def str_to_repair_grammar(s):
         r0.append(rec)
         if i > 0:
             digram_str = old_token + " " + token
-            digram_table[digram_str].append(i - 1)
+            _add_occ(digram_str, i - 1)
             r0[i - 1].next = rec
             rec.prev = r0[i - 1]
         old_token = token
 
-    n = len(r0)  # fixed original token count; boundary tests use this
-
     # Occurrence lists stay in ascending order: they start that way, positions are
     # appended in the left-to-right substitution order and only ever removed, so the
-    # first entry is the leftmost occurrence.
+    # head is the leftmost occurrence.
     queue = _PriorityQueue(lambda digram: digram_table[digram][0])
-    for digram_str, occ in digram_table.items():
-        if len(occ) > 1:
-            queue.enqueue(_Digram(digram_str, len(occ)))
+    for digram_str, occs in digram_table.items():
+        if occs[2] > 1:
+            queue.enqueue(_Digram(digram_str, occs[2]))
 
     # Each grammar rule's metadata, keyed by rule id.
     rules = {}
 
     entry = queue.dequeue()
     while entry is not None:
-        # Copy this digram's occurrence positions (the table changes during the loop),
-        # reversed so that pop() takes them left to right, as Java GI does.
-        occurrences = digram_table[entry.digram][::-1]
+        # Take this digram's occurrences left to right, as Java GI does. An occurrence that
+        # overlaps the one before it (a a a) goes into ``removed`` and is skipped.
+        digram = entry.digram
+        occ_seq = []
+        pos = digram_table.pop(digram)[0]
+        while pos != -1:
+            occ_seq.append(pos)
+            pos = occ_next[pos]
 
-        first_record = r0[occurrences[-1]]
+        first_record = r0[occ_seq[0]]
         second_record = first_record.next
 
         rule_id = next_rule_id
@@ -274,7 +316,7 @@ def str_to_repair_grammar(s):
         )
         expanded = left + " " + right
 
-        rule = GrammarRule(rule_id=rule_id, rule_string=entry.digram, expanded_rule_string=expanded)
+        rule = GrammarRule(rule_id=rule_id, rule_string=digram, expanded_rule_string=expanded)
         rules[rule_id] = rule
 
         # Insertion-ordered set: a plain Python ``set`` would iterate in an
@@ -282,9 +324,11 @@ def str_to_repair_grammar(s):
         # making the grammar non-deterministic. A dict preserves insertion
         # order, so the same input always yields the same grammar.
         new_digrams = {}
+        removed = set()
 
-        while occurrences:
-            occ = occurrences.pop()
+        for occ in occ_seq:
+            if occ in removed:
+                continue
 
             curr_sym = r0[occ]
             next_sym = curr_sym.next
@@ -303,52 +347,40 @@ def str_to_repair_grammar(s):
             prev_not_null = curr_sym.prev
             # (curr_sym.prev is already correct; mirror the C++ for clarity.)
 
-            # Fix the OLD LEFT digram (prev | old_first) -> (prev | rule).
+            # Fix the OLD LEFT digram (prev | old_first) -> (prev | rule). It is never the
+            # digram being replaced: that occurrence would have come first and taken old_first.
             if occ > 0 and prev_not_null is not None:
+                prev_idx = prev_not_null.payload.str_index
                 ole_left_digram = prev_not_null.payload.to_string() + " " + old_first.to_string()
-                table_entry = digram_table[ole_left_digram]
-                _safe_remove(table_entry, prev_not_null.payload.str_index)
-                new_freq = len(table_entry)
-                if ole_left_digram == entry.digram:
-                    _safe_remove(occurrences, prev_not_null.payload.str_index)
+                new_freq = _remove_occ(ole_left_digram, prev_idx)
                 queue.update_digram_frequency(ole_left_digram, new_freq)
-                if new_freq == 0:
-                    del digram_table[ole_left_digram]
-                    new_digrams.pop(ole_left_digram, None)
 
                 new_left_digram = prev_not_null.payload.to_string() + " " + rule_name
-                digram_table[new_left_digram].append(prev_not_null.payload.str_index)
+                _add_occ(new_left_digram, prev_idx)
                 new_digrams[new_left_digram] = None
 
             # Fix the OLD RIGHT digram (next_sym | next_not_null) -> (rule | next_not_null).
             if occ < n - 2 and next_not_null is not None:
+                next_idx = next_sym.payload.str_index
                 ole_right_digram = (
                     next_sym.payload.to_string() + " " + next_not_null.payload.to_string()
                 )
-                table_entry = digram_table[ole_right_digram]
-                new_freq = len(table_entry) - 1
-                _safe_remove(table_entry, next_sym.payload.str_index)
-                if ole_right_digram == entry.digram:
-                    _safe_remove(occurrences, next_sym.payload.str_index)
-                queue.update_digram_frequency(ole_right_digram, new_freq)
-                if new_freq == 0:
-                    del digram_table[ole_right_digram]
-                    new_digrams.pop(ole_right_digram, None)
+                if ole_right_digram == digram:  # an overlapping occurrence: a a a
+                    removed.add(next_idx)
+                else:
+                    new_freq = _remove_occ(ole_right_digram, next_idx)
+                    queue.update_digram_frequency(ole_right_digram, new_freq)
 
                 new_right_digram = rule_name + " " + next_not_null.payload.to_string()
-                digram_table[new_right_digram].append(curr_sym.payload.str_index)
+                _add_occ(new_right_digram, curr_sym.payload.str_index)
                 new_digrams[new_right_digram] = None
 
-        # Done with this digram.
-        digram_table.pop(entry.digram, None)
-
-        # Enqueue / refresh the newly created digrams that now occur > once.
+        # Enqueue the newly created digrams that occur more than once. Each contains the new
+        # rule's name, and no token contains R (_check_tokens), so none is queued yet.
         for st in new_digrams:
-            if len(digram_table.get(st, ())) > 1:
-                if queue.contains_digram(st):
-                    queue.update_digram_frequency(st, len(digram_table[st]))
-                else:
-                    queue.enqueue(_Digram(st, len(digram_table[st])))
+            occs = digram_table.get(st)
+            if occs is not None and occs[2] > 1:
+                queue.enqueue(_Digram(st, occs[2]))
 
         entry = queue.dequeue()
 
@@ -362,9 +394,11 @@ def str_to_repair_grammar(s):
 
     # Assemble results.
     result = {}
-    r0_rule = GrammarRule(rule_id=0, rule_string=r0_string, expanded_rule_string=s)
+    r0_rule = GrammarRule(
+        rule_id=0, rule_string=r0_string, expanded_rule_string=" ".join(tokens) + " "
+    )
     r0_rule.occurrences.append(-1)
-    r0_rule.intervals.append((0, str_length))
+    r0_rule.intervals.append((0, n))
     result[0] = r0_rule
 
     for rid, rule in rules.items():

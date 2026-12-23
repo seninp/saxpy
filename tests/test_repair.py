@@ -8,14 +8,16 @@ inputs where no tie arises; elsewhere the tests compare with a naive reference a
 that the grammar expands back to its input.
 """
 
+import hashlib
 import os
 import random
+import re
 from collections import defaultdict
 
 import numpy as np
 import pytest
 
-from saxpy.repair import str_to_repair_grammar
+from saxpy.repair import GrammarRule, str_to_repair_grammar
 
 GOLDEN_SAX = os.path.join(os.path.dirname(__file__), "ecg_sax_string.txt")
 
@@ -220,3 +222,72 @@ def test_grammar_matches_reference_and_expands_back():
 def test_repair_rejects_a_non_string_with_its_message():
     with pytest.raises(TypeError, match="must be a string"):
         str_to_repair_grammar(["a", "b"])
+
+
+@pytest.mark.parametrize(
+    "text, position",
+    [
+        # the inputs of issue #61, which RePair read as rule names
+        ("x y x y R1 q R1 q x y q x y q", 4),
+        ("a b a b R1 R1", 4),
+        ("R1 R1 R1 R1", 0),
+        # each class jmotif-gi's GIUtils.checkTokens rejects, as in test_sequitur.py
+        ("aRb c", 0),
+        ("a$ b", 0),
+        ("a\\b c", 0),
+        ("0100000 a", 0),
+        ("a a +100000", 2),
+        ("a b a b 123456", 4),
+    ],
+)
+def test_repair_rejects_tokens_reserved_for_rule_names(text, position):
+    token = text.split(" ")[position]
+    message = re.escape(f"token {token!r} at position {position} is reserved")
+    with pytest.raises(ValueError, match=message):
+        str_to_repair_grammar(text)
+
+
+def test_repair_keeps_tokens_jmotif_gi_accepts():
+    """jmotif-gi 2.2.0's GIUtils.checkTokens accepts each of these: an integer token is ASCII
+    digits after an optional plus, ending the token."""
+    for token in ("099999", "100000x", "-100000", "r1", "+", "1" + "\u0660" * 5, "100000\n"):
+        grammar = str_to_repair_grammar(f"{token} a {token} a")
+        assert grammar[0].rule_string == "R1 R1"
+        assert grammar[1].rule_string == f"{token} a"
+
+
+def test_repair_ignores_extra_spaces():
+    """Issue #69: repeated, leading or trailing spaces do not become empty tokens."""
+    assert str_to_repair_grammar("a  b a  b") == str_to_repair_grammar("a b a b")
+    assert str_to_repair_grammar("  a b a b  ") == str_to_repair_grammar("a b a b")
+    for text in ("", "   "):  # no token
+        assert str_to_repair_grammar(text) == {0: GrammarRule(0, "", " ", [-1], [(0, 0)])}
+    # only a space separates tokens, as in jmotif-gi's StringTokenizer(s, " ")
+    assert str_to_repair_grammar("a\tb a\tb")[0].rule_string == "a\tb a\tb"
+    # the position in the message counts tokens, not the empty pieces between spaces
+    with pytest.raises(ValueError, match=re.escape("token 'R1' at position 1 is reserved")):
+        str_to_repair_grammar("  a  R1")
+
+
+def test_long_inputs_keep_the_grammars_of_2_5_0():
+    """A regression pin on long inputs (#62 changed how occurrences are stored): runs of
+    thousands of overlapping occurrences and a 20,000-token random string give the rules of
+    saxpy 2.5.0 (right-hand sides, expansions, occurrences, intervals; the digest), and R0
+    expands back. The reference comparison above checks the bookkeeping on short strings."""
+    rng = random.Random(62)
+    inputs = [
+        " ".join(["a"] * 20_000),
+        " ".join(["a"] * 5_001),
+        " ".join((["a"] * 3 + ["b"]) * 2_000),
+        " ".join(rng.choice("ab") for _ in range(20_000)),
+    ]
+    digest = hashlib.sha256()
+    for text in inputs:
+        grammar = str_to_repair_grammar(text)
+        assert _decompress(grammar) == text
+        rules = [
+            (r.rule_string, r.expanded_rule_string, r.occurrences, r.intervals)
+            for r in grammar.values()
+        ]
+        digest.update(repr(rules).encode())
+    assert digest.hexdigest() == "14b9181c3e20ddcdd62545ed24f953ead5208e45a90568f83bc78f7187f6c265"
