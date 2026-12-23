@@ -7,6 +7,9 @@ on:
     branches: [master]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ${{ matrix.platform }}
@@ -29,10 +32,10 @@ jobs:
             python-version: '3.14'
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
@@ -54,7 +57,7 @@ jobs:
 
       - name: Upload coverage to Codecov
         if: matrix.platform == 'ubuntu-latest' && matrix.python-version == '3.12'
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: ./coverage.xml
           flags: unittests
@@ -69,12 +72,21 @@ jobs:
     # Runs the tests at the lower bounds in pyproject.toml (numpy, scipy, scikit-learn) on the
     # oldest Python. The build matrix installs uv.lock (numpy 2.x), so only this job runs the
     # numpy 1.x branches or catches, in the code the tests run, a call newer than a bound.
+    # It also runs the check that every action is pinned by commit SHA (once per run).
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Actions pinned by commit SHA
+        # Prints and fails on any `uses:` whose ref is not a full 40-hex commit SHA; fails too if
+        # it finds no `uses:` at all. Keep the `!` line last: `bash -e` does not stop on a
+        # failing `! ...`, so it fails the step only as the last line.
+        run: |
+          grep -rnE 'uses: *[^ ]+@' .github/workflows > "$RUNNER_TEMP/uses.txt"
+          ! grep -vE '@[0-9a-f]{40}([^0-9a-zA-Z]|$)' "$RUNNER_TEMP/uses.txt"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           python-version: '3.10'
           enable-cache: true
