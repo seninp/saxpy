@@ -7,8 +7,12 @@ Older releases are not patched.
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately, by email to seninp@gmail.com. Do not open a public
-issue or pull request for security problems.
+Please report vulnerabilities privately through GitHub:
+**Security → Report a vulnerability** on
+<https://github.com/seninp/saxpy/security/advisories/new>,
+or by email to seninp@gmail.com.
+
+Do not open a public issue or pull request for security problems.
 
 Give the saxpy, Python, NumPy, SciPy and scikit-learn versions, a short reproducer, what
 happened, and the impact you see.
