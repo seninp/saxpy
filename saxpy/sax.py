@@ -262,8 +262,8 @@ def sax_via_window(
         raise ValueError(f"Must pass a multidimensional time-series to SAX-{sax_type.upper()}.")
 
     if sax_type == "repeat" and nr_strategy == "mindist":
-        # SAX-REPEAT letters are KMeans cluster ids (lexsort-ordered centroids),
-        # not an ordinal alphabet, so is_mindist_zero's ord()-adjacency test is
+        # SAX-REPEAT letters rank the KMeans centroids lexicographically; they are not
+        # an ordinal alphabet, so is_mindist_zero's ord()-adjacency test is
         # meaningless and would collapse unrelated words.
         raise ValueError(
             "nr_strategy='mindist' is undefined for SAX-REPEAT: its letters are "

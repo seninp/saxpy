@@ -110,9 +110,8 @@ def test_repeat_words_are_reduced_under_exact():
 
 def test_repeat_letters_follow_the_lexsort_order_of_the_centroids():
     """Issue #66: the lexicographically smallest centroid gets "a", the next "b", and so on.
-    On this input the centroids, smallest first, are clusters 2, 0, 4, 3 and 1; 2.5.0 gave
-    cluster c the letter of order[c] instead of its rank, so window 0 (clusters 4 and 3) was
-    "bd". The words are those of the issue's reproduction, which ranks the centroids itself."""
+    Here the centroids, smallest first, are clusters 2, 0, 4, 3 and 1, so window 0 (clusters
+    4 and 3) is "cd"; 2.5.0 gave "bd". The words are those of the issue's reproduction."""
     series = np.random.default_rng(0).standard_normal((30, 3))
     assert dict(sax_via_window(series, 4, 2, 5, nr_strategy=None, sax_type="repeat")) == {
         "cd": [0, 23, 24],
@@ -124,4 +123,18 @@ def test_repeat_letters_follow_the_lexsort_order_of_the_centroids():
         "da": [7],
         "dc": [10, 18, 21, 22, 26],
         "ba": [13],
+    }
+
+
+def test_repeat_letters_rank_the_centroids_first_coordinate_first():
+    """The windows hold four distinct SAX vectors, so each is its own centroid whatever
+    k-means does: (1, 1), (1, 2), (2, 1) and (2, 2), smallest first, get a, b, c and d.
+    2.5.0 gave other words here ("cb" at window 0)."""
+    series = np.array([[1, 2], [3, 3], [0, 0], [3, 3], [0, 1], [3, 1], [1, 3], [1, 1.0]])
+    assert dict(sax_via_window(series, 4, 2, 4, nr_strategy=None, sax_type="repeat")) == {
+        "da": [0],
+        "cd": [1],
+        "dc": [2],
+        "bd": [3],
+        "cb": [4],
     }
