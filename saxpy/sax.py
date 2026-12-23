@@ -262,8 +262,8 @@ def sax_via_window(
         raise ValueError(f"Must pass a multidimensional time-series to SAX-{sax_type.upper()}.")
 
     if sax_type == "repeat" and nr_strategy == "mindist":
-        # SAX-REPEAT letters are KMeans cluster ids (lexsort-ordered centroids),
-        # not an ordinal alphabet, so is_mindist_zero's ord()-adjacency test is
+        # SAX-REPEAT letters rank the KMeans centroids lexicographically; they are not
+        # an ordinal alphabet, so is_mindist_zero's ord()-adjacency test is
         # meaningless and would collapse unrelated words.
         raise ValueError(
             "nr_strategy='mindist' is undefined for SAX-REPEAT: its letters are "
@@ -322,15 +322,17 @@ def sax_via_window(
         # sax_via_window doctest, which is why the dependency floor is scikit-learn>=1.4.2.
         kmeans = KMeans(n_clusters=alphabet_size, n_init=1, random_state=0).fit(multidim_sax_list)
 
-        # Cluster indices in sorted order.
+        # Each cluster's rank among the centroids sorted lexicographically, first coordinate
+        # first: the smallest centroid's cluster gets letter a.
         order = np.lexsort(np.rot90(kmeans.cluster_centers_))
+        rank = np.argsort(order)
 
         # Sliding window across time dimension.
         prev_word = ""
         for i in range(series.shape[0] - win_size + 1):
             # Map cluster indices to new SAX letters.
             curr_word_list = map(
-                lambda cluster_index: idx2letter(order[cluster_index]),
+                lambda cluster_index: idx2letter(rank[cluster_index]),
                 kmeans.predict(multidim_sax_dict[i]),
             )
             curr_word = "".join(curr_word_list)
