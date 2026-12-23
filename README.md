@@ -50,7 +50,7 @@ python3 -m venv ~/venvs/saxpy
 source ~/venvs/saxpy/bin/activate    # Windows: ~/venvs/saxpy\Scripts\activate
 python -m pip install -U pip
 pip install saxpy
-python -c "import saxpy; print(saxpy.__version__)"    # 2.4.0
+python -c "import saxpy; print(saxpy.__version__)"    # 2.5.0
 ```
 
 With [uv](https://docs.astral.sh/uv/): `uv venv`, activate it, then `uv pip install saxpy`.
@@ -582,7 +582,7 @@ of [RRA discords](#rra-discords). jmotif-R 1.3.3 and GrammarViz 3.0.7 skip every
 starts where an already compared interval starts, as saxpy 2.1.0 did, so their RRA discords can
 differ from saxpy's.
 
-Under `"exact"` and `"mindist"` numerosity reduction, saxpy after 2.4.0 and jmotif-gi 2.2.0 end a
+Under `"exact"` and `"mindist"` numerosity reduction, saxpy 2.5.0 and jmotif-gi 2.2.0 end a
 rule occurrence where its run of windows ends; jmotif-R 1.4.0 ends it at the first window of its
 last word, so RePair intervals and RRA results differ there. With `"none"` their RePair intervals
 agree. jmotif-R 1.4.0 and GrammarViz 3.1.0 keep a stretch no rule covers at a series end if it has
@@ -818,8 +818,9 @@ length of the test region; its last column is part of the one before it.
 
 The saxpy rows ran at commit 5040373, which has the code of 2.3.0 under the version 2.2.0 that the
 stamp shows. RRA in 2.4.0 gives the same answers and is 1.2–1.8× faster, so RRA calls counted as not
-finished may finish within 600 s with 2.4.0. The `"exact"` rows predate the run-end change
-(CHANGELOG, Unreleased) and have not been rerun.
+finished may finish within 600 s with 2.4.0. The RRA rows predate 2.5.0 and have not been rerun: its
+rules (CHANGELOG, 2.5.0) can change results under `"exact"` and, at a series end or on a tie, under
+`"none"`.
 
 <!-- ucr-anomaly:start -->
 _Generated 2026-12-17 14:06 UTC by `uv run python benchmarks/ucr_anomaly.py report --published --update-readme`. RRA, HOT-SAX and the one-liners ran on 2026-12-15, AMD Ryzen 9 5950X 16-Core Processor, with saxpy 2.2.0 (5040373), Python 3.12.13, NumPy 2.5.5; MERLIN and MADRID ran on 2026-12-15, AMD Ryzen 9 5950X 16-Core Processor, with aeon 1.6.0 and saxpy 2.2.0 (5040373), Python 3.12.13, NumPy 2.3.5. No call is pending a solo rerun._
@@ -886,10 +887,23 @@ pre-commit hooks (ruff, mypy on `saxpy/`, and file checks).
 
 ### Latest release
 
-**2.4.0** (2026-12-18): faster RRA (1.2–1.8× on the README's discord series; less on Python 3.15,
-where the faster shuffle is not yet used) and SAX-VSM (on CBF, classification about 7× and
-`optimize_parameters` 2.4×), on an AMD Ryzen 9 5950X; results unchanged from 2.3.0. Details and
-earlier releases: [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md).
+**2.5.0** (2026-12-23)
+
+- RRA results change under `"exact"` and `"mindist"`: a rule occurrence ends where the last window
+  of its last word's run ends, as in jmotif-gi 2.2.0. It ended where the first window of that run
+  ends: the known issue of 2.3.0 and 2.4.0.
+- RRA results can change under every strategy: a stretch that no rule covers and that touches the
+  first or the last point is a candidate only if it is at least the window long, and on an exact
+  nearest-neighbour tie a stretch that no rule covers ranks before a rule interval.
+- With the first two rules RRA can return fewer discords than 2.4.0 did, or none. All three are
+  the rules of GrammarViz's master after 3.1.0 (2d00ae8).
+- `str_to_repair_grammar`: a rule's `rule_string` is now its right-hand side (`'R3 bac'`); it was
+  the rule's name (`'R4'`).
+- New: Sequitur grammars. `str_to_sequitur_grammar` infers the grammar that jmotif-gi 2.2.0
+  infers, and `find_discords_rra(..., grammar="sequitur")` takes its candidates from it.
+
+Details and earlier releases:
+[CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md).
 
 ## References
 
