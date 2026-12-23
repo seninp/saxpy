@@ -75,8 +75,8 @@ def _paa_rows(rows, paa_num):
     segment is summed left to right starting from 0.0 (``np.add.accumulate`` adds one element
     at a time, where ``np.sum`` and ``np.mean`` add in pairs), and the sum is divided by the
     points per segment. A segment mean near zero therefore has the same sign, and gets the
-    same symbol, as in the C++ and Java references. ``tests/test_fast_paths.py`` pins the
-    result, bit for bit, to the per-point loop that saxpy 2.2.0 ran.
+    same symbol, as in the C++ and Java references. The result has the bits of the per-point
+    loop that saxpy 2.2.0 ran; ``tests/test_pins_fast_paths.py`` pins them.
     """
     n_rows, length = rows.shape
     if length == paa_num:

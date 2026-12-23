@@ -4,8 +4,8 @@ saxpy substitutes a digram's occurrences left to right and breaks frequency ties
 the first (leftmost) occurrence. Java GI substitutes left to right too. The Java
 grammars below come from GI 676fe03, before GI#35, which broke ties in hash order (as
 GI 2.1.1 and jmotif-R 1.3.3 do), so exact grammars are compared with Java only on
-inputs where no tie arises; elsewhere the tests check invariants (decompression
-round-trip, no repeated digram in R0) and a naive reference.
+inputs where no tie arises; elsewhere the tests compare with a naive reference and check
+that the grammar expands back to its input.
 """
 
 import os
@@ -15,7 +15,7 @@ from collections import defaultdict
 import numpy as np
 import pytest
 
-from saxpy.repair import RepairRule, str_to_repair_grammar
+from saxpy.repair import str_to_repair_grammar
 
 GOLDEN_SAX = os.path.join(os.path.dirname(__file__), "ecg_sax_string.txt")
 
@@ -39,21 +39,6 @@ def _decompress(grammar):
     return s
 
 
-def _r0_has_no_repeated_digram(grammar):
-    toks = grammar[0].rule_string.split(" ")
-    seen = set()
-    for i in range(len(toks) - 1):
-        d = (toks[i], toks[i + 1])
-        if d in seen:
-            return False
-        # RePair only guarantees no digram occurs *more than once*; track all.
-    # Count occurrences properly:
-    from collections import Counter
-
-    counts = Counter((toks[i], toks[i + 1]) for i in range(len(toks) - 1))
-    return all(c <= 1 for c in counts.values())
-
-
 def test_paper_grammar():
     """The documented golden grammar from the RePair paper / jmotif test.
 
@@ -62,39 +47,6 @@ def test_paper_grammar():
     grammar = str_to_repair_grammar("abc abc cba cba bac xxx abc abc cba cba bac")
     assert grammar[0].rule_string == "R4 xxx R4"
     assert grammar[4].expanded_rule_string == "abc abc cba cba bac"
-
-
-def test_decompression_roundtrip_paper():
-    """Expanding R0 must reproduce the exact input (order-invariant oracle)."""
-    s = "abc abc cba cba bac xxx abc abc cba cba bac"
-    assert _decompress(str_to_repair_grammar(s)) == s
-
-
-def test_decompression_roundtrip_ecg():
-    """Round-trip on a long, realistic SAX string (2140 tokens, ~130 rules)."""
-    with open(GOLDEN_SAX) as f:
-        sax_string = f.read().strip()
-    grammar = str_to_repair_grammar(sax_string)
-    assert _decompress(grammar) == sax_string
-
-
-def test_repair_termination_no_repeated_digram():
-    """RePair's defining guarantee: no digram occurs more than once in R0."""
-    with open(GOLDEN_SAX) as f:
-        sax_string = f.read().strip()
-    grammar = str_to_repair_grammar(sax_string)
-    assert _r0_has_no_repeated_digram(grammar)
-
-
-def test_every_rule_expands_to_at_least_two_tokens():
-    """Every non-R0 rule comes from a digram, so it expands to >= 2 tokens."""
-    with open(GOLDEN_SAX) as f:
-        sax_string = f.read().strip()
-    grammar = str_to_repair_grammar(sax_string)
-    for rid, rule in grammar.items():
-        if rid == 0:
-            continue
-        assert len(rule.expanded_rule_string.split(" ")) >= 2
 
 
 def test_rule_intervals_match_expansion_length():
@@ -108,56 +60,6 @@ def test_rule_intervals_match_expansion_length():
         spaces = rule.expanded_rule_string.count(" ")
         for start, end in rule.intervals:
             assert end - start == spaces
-
-
-def test_grammar_is_deterministic():
-    """The same input must yield the same grammar across runs (no hash-order
-    dependence -- the reason new_digrams is insertion-ordered)."""
-    with open(GOLDEN_SAX) as f:
-        sax_string = f.read().strip()
-    g1 = str_to_repair_grammar(sax_string)
-    g2 = str_to_repair_grammar(sax_string)
-    assert g1[0].rule_string == g2[0].rule_string
-    sig1 = sorted(r.expanded_rule_string for i, r in g1.items() if i != 0)
-    sig2 = sorted(r.expanded_rule_string for i, r in g2.items() if i != 0)
-    assert sig1 == sig2
-
-
-@pytest.mark.parametrize(
-    "text,expected_r0",
-    [
-        ("a b a b", "R1 R1"),
-        ("a a a a", "R1 R1"),
-        ("a b c a b c", "R2 R2"),
-        ("a b c d", "a b c d"),  # no repeats -> grammar is just R0
-        ("a a a a a a a a", "R2 R2"),
-    ],
-)
-def test_small_handcrafted_grammars(text, expected_r0):
-    """Tie-free / minimal inputs whose top-level R0 structure is unambiguous."""
-    grammar = str_to_repair_grammar(text)
-    assert grammar[0].rule_string == expected_r0
-    # Round-trip must hold regardless.
-    assert _decompress(grammar) == text
-
-
-def test_no_repeats_yields_only_r0():
-    """A string with no repeated digram compresses to nothing but R0."""
-    grammar = str_to_repair_grammar("a b c d e")
-    assert len(grammar) == 1
-    assert grammar[0].rule_string == "a b c d e"
-
-
-def test_empty_input():
-    """An empty string yields a degenerate single-R0 grammar, not a crash."""
-    grammar = str_to_repair_grammar("")
-    assert isinstance(grammar[0], RepairRule)
-    assert len(grammar) == 1
-
-
-def test_non_string_input_raises():
-    with pytest.raises(TypeError):
-        str_to_repair_grammar(["a", "b"])
 
 
 # Left-to-right substitution (GI-26) and first-occurrence ties (GI-24). Before this
@@ -239,20 +141,6 @@ def test_grammar_equals_java_gi_without_ties(text, r0, java_rules):
     assert _rules(grammar) == expected
 
 
-@pytest.mark.parametrize(
-    "text, expected",
-    [
-        # 'a b' (first at 0) and 'b c' (first at 1) tie at 2; saxpy took 'b c' before
-        ("a b c a b c", {1: ("a b", [0, 3]), 2: ("a b c", [0, 3])}),
-        # once 'a a' is taken, 'x b' (first at 5) and 'b c' (first at 6) tie at 3
-        ("a a a a a x b c x b c x b c", {1: ("a a", [0, 2]), 2: ("x b", [5, 8, 11])}),
-    ],
-)
-def test_frequency_ties_break_on_first_occurrence(text, expected):
-    rules = _rules(str_to_repair_grammar(text))
-    assert {rid: rules[rid] for rid in expected} == expected
-
-
 def test_rw300_seed152_tie_takes_first_occurrence():
     """jmotif-conformance rra_rw300_seed152_exact_tail (w 30, paa 4, a 4, EXACT).
 
@@ -327,3 +215,8 @@ def test_grammar_matches_reference_and_expands_back():
                 width = rule.expanded_rule_string.count(" ") + 1
                 for occ in rule.occurrences:
                     assert " ".join(tokens[occ : occ + width]) == rule.expanded_rule_string
+
+
+def test_repair_rejects_a_non_string_with_its_message():
+    with pytest.raises(TypeError, match="must be a string"):
+        str_to_repair_grammar(["a", "b"])

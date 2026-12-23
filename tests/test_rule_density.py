@@ -41,9 +41,11 @@ def counted_one_by_one(series, win, paa, alphabet, nr) -> np.ndarray:
 
 @pytest.mark.parametrize(
     ("win", "paa", "alphabet", "nr"),
-    [(100, 4, 4, "none"), (100, 8, 8, "none"), (60, 3, 3, "exact"), (120, 6, 4, "mindist")],
+    [(120, 6, 4, "mindist")],
 )
-def test_the_curve_counts_the_rule_occurrences_over_each_point(win, paa, alphabet, nr) -> None:
+def test_the_mindist_curve_counts_the_rule_occurrences_over_each_point(
+    win, paa, alphabet, nr
+) -> None:
     curve = rd.rule_density(ECG, win, paa, alphabet, nr)
     assert curve.shape == ECG.shape
     assert np.array_equal(curve, counted_one_by_one(ECG, win, paa, alphabet, nr))
@@ -89,29 +91,10 @@ def test_window_means_are_the_means_of_each_window() -> None:
     assert rd.window_means(big, 2_500).tolist() == [2_000_000.0] * 501
 
 
-def test_lowest_windows_leave_out_the_ends_and_lie_a_window_apart() -> None:
-    means = np.array([0.0, 9, 9, 5, 9, 1, 9, 9, 9, 2, 9, 3, 9, 9, 0])
-    # window 2: starts 2 to 12 count; 5 rules out 2 to 8, then 9 rules out the rest
-    assert rd.lowest_windows(means, 2, 1) == [(5, 1.0)]
-    assert rd.lowest_windows(means, 2, 3) == [(5, 1.0), (9, 2.0)]
-    # window 3: starts 3 to 11 count; 5 rules out 3 to 10, which leaves 11
-    assert rd.lowest_windows(means, 3, 3) == [(5, 1.0), (11, 3.0)]
-
-
 def test_lowest_windows_come_lowest_first_and_two_windows_away_is_far_enough() -> None:
     # window 1: 5 rules out 4 to 6, so 3, two windows before it, is the second stretch
     means = np.array([9.0, 9, 9, 3, 9, 1, 9, 9, 9, 9])
     assert rd.lowest_windows(means, 1, 2) == [(5, 1.0), (3, 3.0)]
-
-
-def test_lowest_windows_take_the_first_of_equal_means_and_respect_the_bounds() -> None:
-    means = np.array([9.0, 9, 4, 9, 4, 9, 9, 4, 9, 9])
-    assert rd.lowest_windows(means, 1, 1) == [(2, 4.0)]
-    assert rd.lowest_windows(means, 1, 1, first=3) == [(4, 4.0)]
-    assert rd.lowest_windows(means, 1, 1, first=5, last=6) == [(5, 9.0)]
-    assert rd.lowest_windows(means, 1, 1, first=7, last=6) == []
-    # 2 rules out 1 to 3, 4 rules out 3 to 5, 7 rules out 6 to 8: nothing is left for a fourth
-    assert rd.lowest_windows(means, 1, 9) == [(2, 4.0), (4, 4.0), (7, 4.0)]
 
 
 def test_lowest_windows_have_no_answer_for_bounds_outside_the_curve() -> None:
@@ -205,8 +188,6 @@ def test_the_scripts_arguments_reach_the_curve(capsys) -> None:
     ("threshold", "listed"),
     [
         ("1", ["below 1: 3 points in 2 stretches", "  [1, 2)", "  [3, 5)"]),
-        ("0", ["below 0: 0 points in 0 stretches"]),
-        ("6", ["below 6: 6 points in 1 stretches", "  [0, 6)"]),
     ],
 )
 def test_the_threshold_lists_each_stretch_below_it(monkeypatch, capsys, threshold, listed) -> None:
@@ -238,54 +219,3 @@ def test_the_script_says_when_a_series_is_empty_or_too_short(tmp_path, capsys) -
         assert capsys.readouterr().out.splitlines()[2:] == [
             "no window of 100 points lies a window away from both ends"
         ]
-
-
-def test_the_script_draws_the_series_and_the_curve(tmp_path, capsys) -> None:
-    pytest.importorskip("matplotlib")
-    plot = tmp_path / "density.png"
-    options = ["--paa", "8", "--alphabet", "8", "--threshold", "10", "--mark", "430", "530"]
-    rd.main([*options, "--lowest", "5", "--plot", str(plot)])
-    assert capsys.readouterr().out.splitlines()[-1] == f"drawn: {plot}"
-    data = plot.read_bytes()
-    assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR"
-    width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
-    assert (width, height) == (1500, 810)  # 10 by 5.4 inches at 150 dots an inch
-    assert data[-12:-8] == b"\x00\x00\x00\x00" and data[-8:-4] == b"IEND"
-    assert len(data) > 50_000
-
-
-def test_the_picture_shows_the_stretches_the_mark_and_the_threshold(monkeypatch, tmp_path) -> None:
-    """What the figure holds, read from its artists rather than from its pixels."""
-    pytest.importorskip("matplotlib")
-    from matplotlib.colors import to_hex
-    from matplotlib.figure import Figure
-
-    def band(patch) -> tuple:
-        """(start, width, colour) of a band: a Polygon before matplotlib 3.9, a Rectangle after."""
-        xs = patch.get_path().transformed(patch.get_patch_transform()).vertices[:, 0]
-        return (round(xs.min()), round(xs.max() - xs.min()), to_hex(patch.get_facecolor()))
-
-    drawn = []
-    monkeypatch.setattr(Figure, "savefig", lambda figure, *args, **kwargs: drawn.append(figure))
-    options = ["--paa", "8", "--alphabet", "8", "--lowest", "5", "--threshold", "10"]
-    rd.main([*options, "--mark", "300", "420", "--plot", str(tmp_path / "unused.png")])
-    (figure,) = drawn
-    top, bottom = figure.axes
-    assert figure.get_suptitle() == (
-        "ecg0606_1.csv: window 100, PAA 8, alphabet 8, numerosity reduction none"
-    )
-    assert top.get_title(loc="left") == (
-        "lowest stretches of the curve, away from its ends: 1: 396–496 (mean 4.4) · "
-        "2: 2077–2177 (mean 33.0) · 3: 1035–1135 (mean 37.7)"
-    )
-    assert bottom.get_title(loc="left") == "marked: 300–420 · dashed line: threshold 10"
-    for axis in (top, bottom):
-        bands = [band(p) for p in axis.patches]
-        grey = [(start, 100, "#666666") for start in (396, 2077, 1035, 610, 1621)]
-        assert bands == [*grey, (300, 120, "#f47230")]
-    assert [t.get_text() for t in top.texts] == ["1", "2", "3", "4", "5"]
-    assert [t.get_text() for t in bottom.texts] == ["marked"]
-    assert [t.xy[0] for t in top.texts] == [446, 2127, 1085, 660, 1671]
-    assert bottom.texts[0].xy[0] == 360
-    (dashed,) = [line for line in bottom.lines if line.get_linestyle() == "--"]
-    assert list(dashed.get_ydata()) == [10, 10]

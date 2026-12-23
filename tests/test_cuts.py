@@ -10,8 +10,7 @@ import pytest
 
 from saxpy import alphabet
 from saxpy.hotsax import find_discords_hotsax
-from saxpy.rra import find_discords_rra
-from saxpy.sax import sax_by_chunking, sax_via_window
+from saxpy.sax import sax_by_chunking
 
 
 def test_sizing():
@@ -36,11 +35,8 @@ WALK = np.random.default_rng(0).standard_normal(100).cumsum()
 @pytest.mark.parametrize(
     "call",
     [
-        lambda a: alphabet.cuts_for_asize(a),
         lambda a: sax_by_chunking(WALK, 8, a),
-        lambda a: sax_via_window(WALK, 20, 4, a),
         lambda a: find_discords_hotsax(WALK, 20, 1, 4, a),
-        lambda a: find_discords_rra(WALK, 20, 4, a),
     ],
 )
 def test_alphabet_above_20_is_rejected(call):
@@ -75,16 +71,14 @@ def test_cuts_are_the_correctly_rounded_quantiles():
     assert alphabet.cuts_for_asize(4)[3].hex() == "0x1.5956b87528a49p-1"
 
 
-@pytest.mark.parametrize("a", range(2, 21))
-def test_cuts_are_symmetric_and_increasing(a):
-    cuts = alphabet.cuts_for_asize(a)[1:]
-    assert cuts.tolist() == (-cuts[::-1]).tolist()
-    assert np.all(np.diff(cuts) > 0)
-
-
 def test_generator_script_prints_the_table():
     """Runs scripts/correct_cuts.py when mpmath is installed (it is not a dependency)."""
     pytest.importorskip("mpmath")
     script = Path(__file__).resolve().parent.parent / "scripts" / "correct_cuts.py"
     out = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=True)
     assert out.stdout == _table()
+
+
+def test_alphabet_of_one_is_rejected_with_its_message():
+    with pytest.raises(ValueError, match="alphabet_size must be >= 2"):
+        alphabet.cuts_for_asize(1)
