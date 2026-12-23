@@ -5,6 +5,14 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Results change
+- **SAX-REPEAT (`sax_via_window(..., sax_type="repeat")`): the k-means cluster with the
+  lexicographically smallest centroid, first coordinate first, gets the letter `a`, the next
+  `b`, and so on.** Earlier releases used the inverse of that ranking. A word can therefore
+  change by a permutation of its letters; with an alphabet of 2 it never does. Which windows
+  share a word does not change, so `"exact"` keeps the windows it kept, and HOT-SAX with
+  `sax_type="repeat"` finds the same discords. The other modes do not change (#66).
+
 ## [2.5.0] — 2026-12-23
 
 ### Results change
