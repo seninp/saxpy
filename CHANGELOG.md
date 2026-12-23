@@ -5,6 +5,15 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Results change
+- **SAX-REPEAT (`sax_via_window(..., sax_type="repeat")`) gives the k-means cluster with the
+  lexicographically smallest centroid the letter `a`, the next `b`, and so on,** as the code
+  comment says. It gave cluster `c` the letter of `order[c]`, the cluster at rank `c`, instead
+  of the rank of cluster `c`, so the letters were a permutation of that order. SAX-REPEAT words
+  change by that permutation of their letters. Which windows share a word does not change, so
+  numerosity reduction under `"exact"` keeps the windows it kept. The other modes do not change
+  (#66).
+
 ## [2.5.0] — 2026-12-23
 
 ### Results change

@@ -106,3 +106,22 @@ def test_repeat_words_are_reduced_under_exact():
     firsts = [p for p in sorted(word_at) if p == 0 or word_at[p] != word_at[p - 1]]
     kept = sax_via_window(series, 4, 2, nr_strategy="exact", **args)
     assert sorted(p for positions in kept.values() for p in positions) == firsts == [0, 6, 13, 16]
+
+
+def test_repeat_letters_follow_the_lexsort_order_of_the_centroids():
+    """Issue #66: the lexicographically smallest centroid gets "a", the next "b", and so on.
+    On this input the centroids, smallest first, are clusters 2, 0, 4, 3 and 1; 2.5.0 gave
+    cluster c the letter of order[c] instead of its rank, so window 0 (clusters 4 and 3) was
+    "bd". The words are those of the issue's reproduction, which ranks the centroids itself."""
+    series = np.random.default_rng(0).standard_normal((30, 3))
+    assert dict(sax_via_window(series, 4, 2, 5, nr_strategy=None, sax_type="repeat")) == {
+        "cd": [0, 23, 24],
+        "ea": [1],
+        "eb": [2, 6, 14, 15, 16, 25],
+        "be": [3, 8, 9, 12, 19, 20],
+        "ae": [4, 11],
+        "ab": [5, 17],
+        "da": [7],
+        "dc": [10, 18, 21, 22, 26],
+        "ba": [13],
+    }

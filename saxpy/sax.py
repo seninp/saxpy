@@ -322,15 +322,17 @@ def sax_via_window(
         # sax_via_window doctest, which is why the dependency floor is scikit-learn>=1.4.2.
         kmeans = KMeans(n_clusters=alphabet_size, n_init=1, random_state=0).fit(multidim_sax_list)
 
-        # Cluster indices in sorted order.
+        # Each cluster's rank among the centroids sorted lexicographically, first coordinate
+        # first: the smallest centroid's cluster gets letter a.
         order = np.lexsort(np.rot90(kmeans.cluster_centers_))
+        rank = np.argsort(order)
 
         # Sliding window across time dimension.
         prev_word = ""
         for i in range(series.shape[0] - win_size + 1):
             # Map cluster indices to new SAX letters.
             curr_word_list = map(
-                lambda cluster_index: idx2letter(order[cluster_index]),
+                lambda cluster_index: idx2letter(rank[cluster_index]),
                 kmeans.predict(multidim_sax_dict[i]),
             )
             curr_word = "".join(curr_word_list)
