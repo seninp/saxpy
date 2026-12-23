@@ -463,7 +463,6 @@ class _Interval:
     rule_id: int
     start: int
     end: int
-    cover: float = 0.0
     candidate: bool = True  # False: a neighbour of the others, never reported itself
 
 
@@ -574,8 +573,6 @@ def find_discords_rra(
         for p in positions:
             position_to_word[p] = word
     indexes = sorted(position_to_word)
-    if not indexes:
-        return []
 
     sax_str = " ".join(position_to_word[p] for p in indexes)
 
@@ -626,13 +623,11 @@ def find_discords_rra(
         elif coverage[i] > 0 and in_interval:
             if i - start >= (min_uncovered if start > 0 else min_at_end):
                 intervals.append(_Interval(rule_id=-1, start=start, end=i))
-                zero_rule.occurrences.append(start)
                 zero_rule.intervals.append((start, i))
             in_interval = False
     # a run that reaches the last point is closed here (GrammarViz getZeroIntervals)
     if in_interval and len(coverage) - start >= min_at_end:
         intervals.append(_Interval(rule_id=-1, start=start, end=len(coverage)))
-        zero_rule.occurrences.append(start)
         zero_rule.intervals.append((start, len(coverage)))
     if zero_rule.intervals:
         grammar_rules[-1] = zero_rule
@@ -645,17 +640,9 @@ def find_discords_rra(
     #
     # Rarity key: RULE FREQUENCY -- how many times this interval's grammar rule
     # occurs (a rule seen once is, by construction, the most anomalous pattern).
-    # This matches the canonical jMotif GrammarViz (Java) RRA. ``iv.cover`` is
-    # still populated (mean per-point coverage) for reference/inspection.
+    # This matches the canonical jMotif GrammarViz (Java) RRA. saxpy and jmotif-R once sorted
+    # by mean coverage; on ecg308 the two keys are nearly uncorrelated (Spearman about -0.09).
     #
-    # NOTE -- alternative ordering: mean per-point COVERAGE (how many rules
-    # overlap each point of the span). saxpy/jmotif-R historically sorted by this.
-    # It is a local-density measure rather than a pattern-rarity one, and the two
-    # are nearly uncorrelated (Spearman ~ -0.09 on ecg308): coverage tends to
-    # surface series-edge / sparse-neighbourhood intervals, whereas rule frequency
-    # surfaces genuinely once-occurring patterns. To use coverage instead, swap
-    # the sort key below for ``iv.cover``:
-    #     intervals.sort(key=lambda iv: iv.cover)
     # A rule interval is a candidate only if some interval of its length starts outside its
     # exclusion zone [start - length, end). Otherwise its nearest neighbour is a shorter or
     # longer interval resampled to its length, at a distance the resampling made up: on a
@@ -674,8 +661,6 @@ def find_discords_rra(
             iv.candidate = lo < max(0, iv.start - length) or hi >= iv.end
 
     rule_frequency = {rid: len(rule.intervals) for rid, rule in grammar_rules.items()}
-    for iv in intervals:
-        iv.cover = float(coverage[iv.start : iv.end].mean())
     intervals.sort(key=lambda iv: rule_frequency.get(iv.rule_id, 0))
 
     rng = _python_rng(random_state)

@@ -357,7 +357,7 @@ than asked for, or none, and log one INFO line through `logging` when they stop 
 ### RePair grammars
 
 `str_to_repair_grammar` infers a RePair grammar from a space-delimited string of SAX words (or
-any tokens) and returns a dict mapping `rule_id` to a `GrammarRule` (`RepairRule` is an earlier
+other tokens) and returns a dict mapping `rule_id` to a `GrammarRule` (`RepairRule` is an earlier
 name of the same class). Rule 0 (R0) is the compressed top-level string; the `rule_string` of any
 other rule is the digram it replaces:
 
@@ -378,6 +378,10 @@ jmotif-gi 2.1.1, and jmotif-R 1.3.3 and earlier, break ties in hash-table order,
 inputs they can produce different rule ids and rule counts from the same SAX string; with those
 releases, treat `rule_id` as local to one implementation. jmotif-gi 2.1.1 also substitutes left to
 right, and on inputs without ties its grammars equal saxpy's.
+
+As jmotif-gi does, the function raises `ValueError` for a token that contains `R`, `$` or a
+backslash, or is an integer of 100000 or more: RePair would read `R1` as the name of rule R1. A
+SAX word is never such a token. A leading, a trailing or a repeated space makes no token.
 
 ### Sequitur grammars
 
@@ -415,10 +419,7 @@ digram `b a` in both rules. In the grammars of five SAX strings of ecg0606, 5 to
 twice; of 4,000 random strings, 462 have such a digram and 8 a rule named once. Every grammar
 expands to its input.
 
-As jmotif-gi does, the function raises `ValueError` for a token that contains `R`, `$` or a
-backslash, or is an integer of 100000 or more; a SAX word is never such a token. A leading space, a
-trailing space or two adjacent spaces make an empty token, as in `str_to_repair_grammar`. jmotif-gi
-skips empty tokens; the position in the error message counts them.
+It checks the tokens and splits the string as `str_to_repair_grammar` and jmotif-gi do.
 
 ### RRA discords
 
