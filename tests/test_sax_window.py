@@ -127,10 +127,10 @@ def test_repeat_letters_follow_the_lexsort_order_of_the_centroids():
 
 
 def test_repeat_letters_rank_the_centroids_first_coordinate_first():
-    """The windows hold four distinct SAX vectors, so each is its own centroid whatever
-    k-means does: (1, 1), (1, 2), (2, 1) and (2, 2), smallest first, get a, b, c and d.
-    2.5.0 gave other words here ("cb" at window 0)."""
-    series = np.array([[1, 2], [3, 3], [0, 0], [3, 3], [0, 1], [3, 1], [1, 3], [1, 1.0]])
+    """Centroids that tie in the first coordinate rank by the second. The windows hold four
+    distinct SAX vectors, so each is its own centroid whatever k-means does: (1, 1), (1, 2),
+    (2, 1) and (2, 2), smallest first, get a, b, c and d. 2.5.0 gave "cb" at window 0."""
+    series = np.array([[1, 2], [3, 3], [0, 0], [3, 3], [0, 1], [3, 1], [1, 3], [1, 1]], float)
     assert dict(sax_via_window(series, 4, 2, 4, nr_strategy=None, sax_type="repeat")) == {
         "da": [0],
         "cd": [1],
