@@ -13,6 +13,44 @@ All notable changes to saxpy are documented here. This project adheres to
   share a word does not change, so `"exact"` keeps the windows it kept, and HOT-SAX with
   `sax_type="repeat"` finds the same discords. The other modes do not change (#66).
 
+### Now an error
+- **`str_to_repair_grammar` raises `ValueError` for a token reserved for rule names, and can break
+  callers that pass such tokens:** a token that contains `R`, `$` or a backslash, or is an
+  integer of 100000 or more, as jmotif-gi (`GIUtils.checkTokens`) and `str_to_sequitur_grammar`
+  reject. The error is raised before any inference; its message names the token and its
+  position, counted from 0. RePair read a token such as `R1` as the rule R1: on `a b a b R1 R1` it
+  built a rule `R1 R1` whose occurrence 0 covered four tokens but reported the interval `(0, 1)`,
+  and R0 no longer expanded to the input. SAX words are lower-case letters, so
+  `find_discords_rra` is not affected (#61).
+
+### Fixes
+- **`str_to_repair_grammar` and `str_to_sequitur_grammar` make no token of a leading, a trailing
+  or a repeated space,** as jmotif-gi's `StringTokenizer` does. Both made an empty token of each,
+  and rules of them: `"   "` gave a rule `' '` occurring twice. R0's `expanded_rule_string` is the
+  tokens joined by single spaces, with a trailing space, and the interval of R0 for an input with
+  no token is `(0, 0)`; for `""` it was `(0, 1)`. As in 2.5.0, only a space separates tokens: a
+  tab or a newline stays in its token. The position in a `ValueError` counts tokens;
+  `str_to_sequitur_grammar` counted the empty ones (`"  a  R1"`: position 1, where it was 4).
+  A non-empty string of tokens separated by single spaces, with no leading or trailing space,
+  gives the grammar of 2.5.0 (#64, #69).
+
+### Performance
+- **`str_to_repair_grammar` keeps each digram's occurrences in a linked list over token
+  positions,** so removing an occurrence takes constant time; it took time in proportion to the
+  number of occurrences, which made long runs quadratic. On the 536,577-token SAX string of
+  issue #62 (UCR anomaly archive series 300, window 400, PAA 6, alphabet 4, `"none"`) it takes
+  3.1 s where it took 38.7 s, on one core of an AMD Ryzen 9 5950X; on 20,000 copies of one
+  token, 0.046 s where it took 1.23 s. Per token it is still slower on long strings than on
+  runs of one token (5.8 µs a token against 2.1 to 2.3 µs). The grammars are those of 2.5.0:
+  the same rules, rule numbers, occurrences and intervals on 113,860 strings compared (#62).
+
+### Other
+- **Code:** dead code removed from `saxpy/repair.py` and `saxpy/rra.py`: the return value of
+  `_PriorityQueue.update_digram_frequency`, which no caller read; two branches that only a token
+  such as `R1` could reach, now rejected; RRA's check for a series with no window, which the
+  `win_size` check excludes; the occurrences of RRA's rule for uncovered stretches, which the
+  search does not read; and the unread `cover` of each RRA interval. Results do not change (#64).
+
 ## [2.5.0] — 2026-12-23
 
 ### Results change
