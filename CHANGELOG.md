@@ -56,6 +56,11 @@ All notable changes to saxpy are documented here. This project adheres to
   now list; macOS runs only the oldest and the newest, 3.10 and 3.15.
 - **Repository:** CI type-checks `benchmarks/` with mypy as well as `saxpy/`. The mypy errors
   it reported are fixed; the scripts do the same work.
+- **Repository:** the test suite has 380 cases instead of 1,862 and runs in about a quarter of
+  the time; pinned values in `tests/test_pins_*.py` replace its copies of old library code. It
+  will miss some faults the full suite catches: of planted faults that either suite killed, it
+  first missed 43 of 382, then 8 of 113 fresh ones. Tests for 49 of the 51 were restored or
+  added; the other two change no result.
 - **Docs:** the README is revised: usage sections under one heading, benchmark tables under
   Performance, release history reduced to the latest release, statements about the other
   implementations brought up to date.

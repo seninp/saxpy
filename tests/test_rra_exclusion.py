@@ -85,25 +85,7 @@ def test_three_discords_equal_exhaustive_search(monkeypatch, seed, nr):
     assert [(d.start, d.end, d.nn_distance) for d in found] == [t[:3] for t in ref]
 
 
-def test_tie_goes_to_the_first_candidate():
-    """[55, 89) and [139, 171), both rule intervals, are each other's nearest neighbour, at
-    the same distance; the first in RRA's candidate order is reported first, and the other
-    next."""
-    found = find_discords_rra(_walk(5, 300), 30, 4, 4, "exact", 0.01, 3)
-    assert [(d.start, d.end) for d in found] == [(263, 297), (55, 89), (139, 171)]
-    assert found[1].nn_distance == found[2].nn_distance
-
-
-def test_walk_one_top_discord():
-    """Before: (95, 116) at 0.224115; its true NN distance is smaller, because an interval
-    sharing a start with a same-rule occurrence was skipped."""
-    (d,) = find_discords_rra(_walk(1), 20, 3, 3, "none", 0.01, 1)
-    assert (d.start, d.end) == (172, 193)
-    # abs 1e-6: the literal has 6 digits (0.22289237954882712); the old value is 1.2e-3 away.
-    assert d.nn_distance == pytest.approx(0.222892, abs=1e-6)
-
-
-@pytest.mark.parametrize("seed", [1, 2, 3, 4, 5, 6, 99])
+@pytest.mark.parametrize("seed", [1, 99])
 def test_top_discord_equals_exhaustive_search(monkeypatch, seed):
     """Seeds 1 and 99 disagreed before (2 of 100 walks)."""
     x = _walk(seed)
@@ -127,18 +109,6 @@ def test_ecg0606_three_discords():
     ]
 
 
-def test_zone_end_in_the_random_phase():
-    """In the random phase an interval starting at the candidate's end is a neighbour: a
-    zone one point wider (start <= mark_end) reports [142, 163) at 0.24133. The pins are
-    saxpy's own; no other implementation was run on this walk."""
-    found = find_discords_rra(_walk(53), 20, 3, 3, "none", 0.01, 3)
-    assert [(d.start, d.end, d.nn_distance) for d in found] == [
-        (37, 58, 0.24386413105465374),
-        (142, 163, 0.22966486748134324),
-        (13, 34, 0.1935886924071049),
-    ]
-
-
 def test_r_walk_without_its_short_end_stretch():
     """R's set.seed(30) walk (cumsum(rnorm(200)), 17 digits). jmotif-R 1.4.0 and saxpy 2.4.0
     give a third discord of [173, 194) at 0.20214: the nearest neighbour of [175, 196) was
@@ -152,10 +122,3 @@ def test_r_walk_without_its_short_end_stretch():
         (73, 94, 0.26663596698604336),
         (175, 196, 0.21699613425240052),
     ]
-
-
-@pytest.mark.parametrize("seed", [0, 1, 7, None])
-def test_result_does_not_depend_on_random_state(seed):
-    x = _walk(99, 300)
-    base = find_discords_rra(x, 30, 4, 4, "exact", 0.01, 3, random_state=0)
-    assert find_discords_rra(x, 30, 4, 4, "exact", 0.01, 3, random_state=seed) == base

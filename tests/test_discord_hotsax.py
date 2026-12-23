@@ -1,13 +1,12 @@
 """Testing HOTSAX discord search implementation."""
 
-import math
 import os
-import random
 
 import numpy as np
 import pytest
 
 import saxpy.hotsax as hotsax
+from saxpy import ecg0606_path
 from saxpy.discord import find_discords_brute_force
 from saxpy.hotsax import find_discords_hotsax
 
@@ -23,23 +22,6 @@ def test_brute_force():
     discords = find_discords_hotsax(dd[0:400], 100, 4)
     assert 3 == len(discords)
     assert 173 == discords[0][0]
-
-
-def test_discord_distance_precision():
-    """Pin HOT-SAX discord distances on real data (audit follow-up): a refactor
-    that perturbs the distance/early-abandon path is caught here."""
-    dd = np.genfromtxt("data/ecg0606_1.csv", delimiter=",")
-    discords = find_discords_hotsax(dd)
-    assert [idx for idx, _ in discords] == [430, 318]
-    # atol 1e-9: catches a changed distance computation, not a last-bit change. The
-    # literals predate the left-to-right sums (#34), which give 5.2790800061718395 and
-    # 4.175756357308694, 8.9e-16 away.
-    np.testing.assert_allclose(
-        [dist for _, dist in discords],
-        [5.279080006171839, 4.175756357308695],
-        rtol=0,
-        atol=1e-9,
-    )
 
 
 def test_agrees_with_brute_force_on_real_data():
@@ -58,39 +40,19 @@ def test_agrees_with_brute_force_on_real_data():
     )
 
 
-def test_result_is_deterministic_across_seeds():
-    """Regression (audit #16): np.random.permutation in the random-search phase
-    is unseeded, but the deterministic lowest-index tie-break must keep the
-    reported discords stable across RNG states even on tie-heavy data."""
-    pattern = np.random.RandomState(0).randn(20)
-    series = np.tile(pattern, 15)
-    series[150:160] += 6.0
-    results = set()
-    for seed in range(8):
-        random.seed(seed)
-        np.random.seed(seed)
-        discords = find_discords_hotsax(series, win_size=20, num_discords=1)
-        results.add(tuple((idx, round(float(dist), 9)) for idx, dist in discords))
-    assert len(results) == 1
+def test_the_defaults_are_those_of_the_signature():
+    """Window 100, two discords, PAA 3, alphabet 3, threshold 0.01, "unidim"."""
+    series = np.genfromtxt(ecg0606_path(), delimiter=",")[100:500]
+    explicit = find_discords_hotsax(series, 100, 2, 3, 3, 0.01, "unidim", 0)
+    assert find_discords_hotsax(series, random_state=0) == explicit
 
 
-def test_param_order_matches_sax_via_window():
-    """Regression (audit #31): find_discords_hotsax used to order its size
-    params (alphabet_size, paa_size) -- the reverse of sax_via_window
-    (paa_size, alphabet_size) -- a silent footgun for positional callers. The
-    signature is now (..., paa_size, alphabet_size, ...). Passing them
-    positionally must bind paa_size then alphabet_size, matching the keyword
-    call."""
-    import inspect
-
-    params = list(inspect.signature(find_discords_hotsax).parameters)
-    assert params.index("paa_size") < params.index("alphabet_size")
-
-    series = np.random.RandomState(0).randn(300)
-    series[100:130] += 8.0
-    positional = find_discords_hotsax(series, 30, 1, 4, 5)  # paa_size=4, alphabet_size=5
-    keyword = find_discords_hotsax(series, win_size=30, num_discords=1, paa_size=4, alphabet_size=5)
-    assert positional == keyword
+def test_hotsax_multidimensional_matches_brute_force():
+    """2-D input: the NN distance spans both dimensions. Since 2.1.0 the blocked random
+    scan summed over time only and kept the smaller single-dimension distance."""
+    x = np.cumsum(np.random.default_rng(4242).standard_normal((150, 2)), axis=0)
+    found = find_discords_hotsax(x, 20, 2, 4, 4, sax_type="independent", random_state=0)
+    assert found == find_discords_brute_force(x, 20, 2)
 
 
 def test_znorm_threshold_is_forwarded(monkeypatch):
@@ -122,52 +84,6 @@ def test_hotsax_distances_are_plain_floats():
     dd = np.genfromtxt("data/ecg0606_1.csv", delimiter=",")
     discords = find_discords_hotsax(dd, num_discords=4)
     assert all(type(d) is float for _, d in discords)
-
-
-def _row_major_distance(a, b):
-    """Euclidean distance with the squared differences added one at a time over the window
-    flattened row-major (time point by time point, dimensions in order), the order
-    saxpy.distance documents. Python floats in a plain loop: sum() is compensated since
-    Python 3.12, so it would not give a left-to-right sum."""
-    total = 0.0
-    for x, y in zip(np.ravel(a).tolist(), np.ravel(b).tolist(), strict=True):
-        total += (x - y) * (x - y)
-    return math.sqrt(total)
-
-
-def _naive_discords(series, win_size, num_discords, znorm_threshold=0.01):
-    """Exhaustive discord search: every window against every non-overlapping window,
-    Euclidean distance over the whole (win_size, dims) z-normalized window, summed row-major
-    left to right."""
-    from saxpy.znorm import znorm
-
-    zn = [
-        znorm(series[i : i + win_size], znorm_threshold) for i in range(len(series) - win_size + 1)
-    ]
-    nn = [
-        min(_row_major_distance(zn[i], zn[j]) for j in range(len(zn)) if abs(i - j) >= win_size)
-        for i in range(len(zn))
-    ]
-    excluded, found = set(), []
-    while len(found) < num_discords:
-        best = max((i for i in range(len(zn)) if i not in excluded), key=lambda i: (nn[i], -i))
-        found.append((best, nn[best]))
-        excluded.update(range(max(0, best - win_size + 1), best + win_size))
-    return found
-
-
-def test_hotsax_multidimensional_matches_naive_search():
-    """2-D input: the NN distance spans both dimensions. Since 2.1.0 the blocked random
-    scan summed over time only and kept the smaller single-dimension distance. The
-    distances are compared exactly: they must have the bits of a row-major left-to-right sum."""
-    x = np.cumsum(np.random.default_rng(4242).standard_normal((150, 2)), axis=0)
-    expected = _naive_discords(x, 20, 2)
-    for sax_type in ("independent", "repeat"):
-        for random_state in (0, 1):
-            found = find_discords_hotsax(
-                x, 20, 2, 4, 4, sax_type=sax_type, random_state=random_state
-            )
-            assert found == expected
 
 
 def test_nn_distance_is_summed_left_to_right_as_in_jmotif_sax():

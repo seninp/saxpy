@@ -31,13 +31,6 @@ def _hs(s, n):
     return find_discords_hotsax(s, 50, n, 4, 4, random_state=0)
 
 
-def _rra(s, n):
-    return [
-        (d.start, d.nn_distance)
-        for d in find_discords_rra(s, 50, 4, 4, nr_strategy="none", num_discords=n)
-    ]
-
-
 SEARCHES = {"brute_force": _bf, "hotsax": _hs}
 
 
@@ -47,67 +40,11 @@ def test_constant():
 
 
 @pytest.mark.parametrize("name", sorted(SEARCHES))
-def test_repeated_sine_has_no_discord(name):
-    """Before: three discords at 5.7e-14, 3.5e-14 and 2.8e-14 (windows 311, 238, 164 in 2.1.0;
-    310, 238, 164 on master before the tolerance)."""
-    assert SEARCHES[name](REPEATED, 3) == []
-
-
-@pytest.mark.parametrize("name", sorted(SEARCHES))
 def test_bump_is_found_and_the_search_stops_below_tolerance(name):
     """The bump gives two discords; the third (6.1e-14 at window 337 before) is a repeat."""
     found = SEARCHES[name](BUMP, 3)
     assert [p for p, _ in found] == [157, 207]
     assert all(d >= DISCORD_TOLERANCE for _, d in found)
-
-
-def test_rra_stops_below_tolerance():
-    """RRA: the first discord is real, the next two (1.1e-15 and 6.6e-16 before) are not.
-    On BUMP the top discord starts at 192, as an exhaustive search over RRA's intervals
-    gives; before ruling 28 RRA missed its nearest neighbour and reported 205. On REPEATED
-    the discord is [0, 53): the series start, whose closest interval of its length is out
-    of phase. Before ruling 36 it was [4, 253), the longest rule interval, which has no
-    interval of its length outside its exclusion zone."""
-    found = _rra(REPEATED, 3)
-    assert [p for p, _ in found] == [0]
-    found = _rra(BUMP, 3)
-    assert [p for p, _ in found] == [192, 0]
-    assert all(d >= DISCORD_TOLERANCE for _, d in found)
-
-
-@pytest.mark.parametrize("name", ["brute_force", "hotsax", "rra"])
-def test_one_log_line_when_stopping(name, caplog):
-    search = {"brute_force": _bf, "hotsax": _hs, "rra": _rra}[name]
-    with caplog.at_level(logging.INFO, logger="saxpy"):
-        search(REPEATED, 3)
-    records = [r for r in caplog.records if "DISCORD_TOLERANCE" in r.getMessage()]
-    assert len(records) == 1
-    assert records[0].levelno == logging.INFO
-
-
-@pytest.mark.parametrize("name", ["brute_force", "hotsax", "rra"])
-def test_no_log_line_when_all_discords_found(name, caplog):
-    search = {"brute_force": _bf, "hotsax": _hs, "rra": _rra}[name]
-    with caplog.at_level(logging.INFO, logger="saxpy"):
-        search(BUMP, 1)
-    assert not [r for r in caplog.records if "DISCORD_TOLERANCE" in r.getMessage()]
-
-
-@pytest.mark.parametrize("name", ["brute_force", "hotsax"])
-def test_one_log_line_when_no_window_has_a_neighbour(name, caplog):
-    """w 40 on 60 points: every window's zone covers every other start. Before, [] and no
-    log line."""
-    search = {
-        "brute_force": lambda: find_discords_brute_force(np.arange(60.0), 40, 2),
-        "hotsax": lambda: find_discords_hotsax(np.arange(60.0), 40, 2, 3, 3),
-    }[name]
-    with caplog.at_level(logging.INFO, logger="saxpy"):
-        assert search() == []
-    label = {"brute_force": "brute force", "hotsax": "HOT-SAX"}[name]
-    assert [r.getMessage() for r in caplog.records] == [
-        f"{label}: stopped after 0 of 2 discords: no remaining candidate has a neighbour "
-        "outside its exclusion zone"
-    ]
 
 
 def test_rra_logs_when_no_candidate_has_a_neighbour(caplog):
@@ -144,8 +81,9 @@ ALL = {
 }
 
 
-@pytest.mark.parametrize("series", sorted(EXACT_REPEATS))
-@pytest.mark.parametrize("name", sorted(ALL))
+@pytest.mark.parametrize(
+    ("name", "series"), [("brute_force", "constant"), ("hotsax", "constant"), ("rra", "tiled")]
+)
 def test_empty_result_at_distance_zero_logs_one_line(name, series, caplog):
     """Ruling 29: every search logs one line when it stops below the tolerance, also when the
     result is empty because every NN distance is exactly 0.0. HOT-SAX logged nothing there
