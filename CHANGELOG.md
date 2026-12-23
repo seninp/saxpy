@@ -55,8 +55,8 @@ All notable changes to saxpy are documented here. This project adheres to
   `astral-sh/setup-uv` v7.6.0, `codecov/codecov-action` v7.1.1), which Dependabot's weekly PR
   updates; the `floor` job fails if a workflow names an action by anything but a full commit
   SHA. Building saxpy requires `hatchling>=1.27,<2`; 1.27 is the first to write the license as a
-  PEP 639 `License-Expression`. `SECURITY.md` says how to report a vulnerability privately, by
-  email (#71).
+  PEP 639 `License-Expression`. `SECURITY.md` says how to report a vulnerability privately:
+  through GitHub's private vulnerability reporting, or by email (#71).
 
 ## [2.5.0] — 2026-12-23
 
