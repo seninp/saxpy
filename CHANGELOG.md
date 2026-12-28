@@ -24,6 +24,11 @@ All notable changes to saxpy are documented here. This project adheres to
   Words and classifications can change. One trailing comma ends the row. Each additional trailing
   comma adds one missing sample, so `a,1,2,3,,,,` ends in three NaNs. Whitespace-separated rows
   read as before.
+- **`read_ucr_data` now uses `load_ucr_data` and still returns each series as a list of floats.**
+  The replacement returns NumPy arrays. Classes can merge or split. The three labels `01`, `1.0`
+  and `1e0` now share the key `"1"`. The two labels `1.5e+0` and `1.9e+0` used to share that key
+  and now stay distinct. Blank lines are skipped, commas separate fields and empty samples between
+  commas become NaNs.
 
 ### Now an error
 - **`str_to_repair_grammar` raises `ValueError` for a token reserved for rule names, and can break
@@ -69,6 +74,12 @@ All notable changes to saxpy are documented here. This project adheres to
 - **`load_ucr_data` raises `ValueError` for an empty label on a row with samples.** The message
   gives the file and line number. For `,1,2` the reader used to take `1` as the label and return
   just `[2.0]`. Rows containing only commas and whitespace are still skipped.
+- **`read_ucr_data` raises `ValueError` for a nonfinite numeric label or a missing label on a row
+  with samples.** The message names the file and line.
+
+### Deprecated
+- **`saxpy.util.read_ucr_data` emits a `DeprecationWarning` in 2.6.0** and will be removed in a
+  later release. Use `saxpy.saxvsm.load_ucr_data`.
 
 ### Fixes
 - **`str_to_repair_grammar` and `str_to_sequitur_grammar` make no token of a leading, a trailing
