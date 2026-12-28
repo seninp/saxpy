@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from saxpy.saxvsm import load_ucr_data
+from saxpy.util import read_ucr_data
 
 
 def _write(tmp_path, labels):
@@ -69,7 +70,7 @@ def test_bad_value_names_the_line(tmp_path):
         ("e,1, ,3", {"e": [[1, np.nan, 3]]}),
         ("f,1,2,3", {"f": [[1, 2, 3]]}),
         ("g,1,,,4", {"g": [[1, np.nan, np.nan, 4]]}),
-        ("h  1 \t 3", {"h": [[1, 3]]}),
+        ("h  1 \t 3\na 2", {"h": [[1, 3]], "a": [[2]]}),
         (",,,", {}),
         (", ,", {}),
         ("a,1,2\n,,,", {"a": [[1, 2]]}),
@@ -93,6 +94,33 @@ def test_ucr_sample_positions(tmp_path, text, expected):
         assert str(exc.value) == f"{path}: {expected}"
         return
     data = load_ucr_data(path)
-    assert data.keys() == expected.keys()
+    assert list(data) == list(expected)
     for label, rows in expected.items():
         np.testing.assert_array_equal(data[label], rows)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        (
+            "1.5e+0 1 2\n1.9e+0 3 4\n1.5e+0 5 6\n",
+            {"1.5e+0": [[1.0, 2.0], [5.0, 6.0]], "1.9e+0": [[3.0, 4.0]]},
+        ),
+        ("01,2,4,\n0,3\n", {"1": [[2.0, 4.0]], "0": [[3.0]]}),
+        ("a,1,,3\n", {"a": [[1.0, np.nan, 3.0]]}),
+    ],
+)
+def test_deprecated_reader_keeps_lists_and_uses_ucr_labels(tmp_path, text, expected):
+    """Before, the reader merged the two fractional labels and read comma rows as labels."""
+    path = tmp_path / "series.txt"
+    path.write_text(text)
+    with pytest.warns(DeprecationWarning, match=r"\bload_ucr_data\b") as caught:
+        data = read_ucr_data(path)
+    assert caught[0].filename == __file__
+    assert list(data) == list(expected)
+    for label, rows in data.items():
+        assert isinstance(rows, list)
+        for row in rows:
+            assert isinstance(row, list)
+            assert all(type(value) is float for value in row)
+        np.testing.assert_array_equal(rows, expected[label])

@@ -20,6 +20,6 @@ happened, and the impact you see.
 ## Scope
 
 The `saxpy` package makes no network or subprocess calls and does not evaluate or unpickle its
-input; it reads only the text files a caller names (`read_ucr_data`, `load_ucr_data`). In scope:
-input handling, memory or time well beyond the cost the README documents, and the build and
-release of the package. The scripts in `benchmarks/` are not part of the package.
+input; it reads only the text files a caller names (`load_ucr_data`, deprecated `read_ucr_data`).
+In scope: input handling, memory or time well beyond the cost the README documents, and the build
+and release of the package. The scripts in `benchmarks/` are not part of the package.
