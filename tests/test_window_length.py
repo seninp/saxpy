@@ -8,26 +8,60 @@ from saxpy import saxvsm
 from saxpy.sax import sax_via_window
 from saxpy.saxvsm_optimize import cv_error
 
-MESSAGE = "win_size cannot exceed the series length"
+MESSAGE = "win_size cannot exceed the series length."
+BOOL_MESSAGE = "win_size must be a positive integer."
 TRAIN = {"x": [np.sin(np.linspace(0, 6, 40))], "y": [np.cos(np.linspace(0, 6, 40))]}
 
 
 @pytest.mark.parametrize(
-    "call",
+    "call, message",
     [
-        lambda: sax_via_window(np.arange(5.0), 10, 2),
-        lambda: sax_via_window(np.array([]), 2, 2),
-        lambda: sax_via_window(np.zeros((5, 2)), 6, 2, sax_type="repeat"),
-        lambda: saxvsm.series_to_wordbag(np.arange(5.0), 10, 2),
-        lambda: saxvsm.train_tfidf(TRAIN, 60, 4, 4),
-        lambda: saxvsm.classification_accuracy(TRAIN, saxvsm.train_tfidf(TRAIN, 10, 4, 4), 60, 4),
-        lambda: saxvsm.classify_series(TRAIN["x"][0], saxvsm.train_tfidf(TRAIN, 10, 4, 4), 60, 4),
+        (lambda: sax_via_window(np.arange(5.0), 10, 2), MESSAGE),
+        (lambda: sax_via_window(np.sin(np.arange(31.0)), np.array(40), 3), MESSAGE),
+        (lambda: sax_via_window(np.array([]), 2, 2), MESSAGE),
+        (lambda: sax_via_window(np.zeros((5, 2)), 6, 2, sax_type="repeat"), MESSAGE),
+        (lambda: saxvsm.series_to_wordbag(np.arange(5.0), 10, 2), MESSAGE),
+        (lambda: saxvsm.train_tfidf(TRAIN, 60, 4, 4), MESSAGE),
+        (
+            lambda: saxvsm.classification_accuracy(
+                TRAIN, saxvsm.train_tfidf(TRAIN, 10, 4, 4), 60, 4
+            ),
+            MESSAGE,
+        ),
+        (
+            lambda: saxvsm.classify_series(
+                TRAIN["x"][0], saxvsm.train_tfidf(TRAIN, 10, 4, 4), 60, 4
+            ),
+            MESSAGE,
+        ),
+        (lambda: sax_via_window(np.arange(5.0), True, 1), BOOL_MESSAGE),
+        (lambda: sax_via_window(np.arange(5.0), False, 0), BOOL_MESSAGE),
+        (lambda: sax_via_window(np.arange(5.0), np.True_, 1), BOOL_MESSAGE),
+        (lambda: sax_via_window(np.arange(5.0), np.False_, 0), BOOL_MESSAGE),
+        (lambda: sax_via_window(np.arange(5.0), np.array(True), 1), BOOL_MESSAGE),
+        (lambda: sax_via_window(np.array([]), True, 1), BOOL_MESSAGE),
     ],
-    ids=["sax", "sax_empty", "sax_repeat", "wordbag", "train", "accuracy", "classify"],
+    ids=[
+        "sax",
+        "sax_array",
+        "sax_empty",
+        "sax_repeat",
+        "wordbag",
+        "train",
+        "accuracy",
+        "classify",
+        "bool_true",
+        "bool_false",
+        "np_true",
+        "np_false",
+        "np_array_true",
+        "bool_true_empty",
+    ],
 )
-def test_a_window_longer_than_the_series_raises(call):
-    with pytest.raises(ValueError, match=MESSAGE):
+def test_a_window_longer_than_the_series_raises(call, message):
+    with pytest.raises(ValueError) as exc:
         call()
+    assert str(exc.value) == message
 
 
 def test_the_longest_window_is_the_series_length():

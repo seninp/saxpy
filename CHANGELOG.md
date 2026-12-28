@@ -13,10 +13,11 @@ All notable changes to saxpy are documented here. This project adheres to
   share a word does not change, so `"exact"` keeps the windows it kept, and HOT-SAX with
   `sax_type="repeat"` finds the same discords. The other modes do not change (#66).
 - **`cv_error` scores 1.0 for a window longer than the shortest training series,** a window that
-  `train_tfidf` and `classification_accuracy` reject. It scored the short series alone as a
-  miss. On sets of series of different lengths `optimize_parameters` can therefore pick another
-  window, where 2.5.0's pick could be one for which training fails; if every window it samples
-  is that long, its `cv_error` is 1.0 (#67, #68).
+  `train_tfidf` and `classification_accuracy` now reject. Equal-length series score as before.
+  With NumPy 1.24 and later, 2.5.0 raised on series of different lengths (see Fixes). With
+  older NumPy it counted only the short series as misses, so `optimize_parameters` could pick
+  a window longer than the shortest series and `train_tfidf` skipped the short series. If
+  every window sampled is that long, the search now returns one with `cv_error` 1.0 (#67, #68).
 
 ### Now an error
 - **`str_to_repair_grammar` raises `ValueError` for a token reserved for rule names, and can break
@@ -34,15 +35,25 @@ All notable changes to saxpy are documented here. This project adheres to
   that holds any series shorter than the window. In 2.5.0 they skipped such a series in training
   and counted it as a miss in accuracy, and when every series was shorter they gave empty TF-IDF
   vectors, accuracy 0.0 and `None` predictions. An input that raised in 2.5.0 raises the same
-  error, except an over-length SAX-REPEAT window, which raised "alphabet_size=N exceeds the 0
-  multi-dimensional SAX vectors available to cluster". `cv_error` scores such a window 1.0 (see
-  Results change) instead of stopping DIRECT (#67).
-- **`cv_error` raises `ValueError: win_size must be a positive integer.` for a rounded window
-  below 1,** the message of the discord searches, before its PAA and alphabet checks. It returned
-  1.0 when the PAA size exceeded the window or the alphabet was out of range, and otherwise
-  failed inside `znorm` (`Cannot z-normalize an empty series.`) or PAA (`PAA segment size must be
-  a positive integer.`). DIRECT reaches such a window only with a lower window bound below 0.5;
-  the default bounds start at 10 (#69).
+  error, with these exceptions: a window that is not an integer keeps its `TypeError` but not
+  always the text; a boolean window (see the next entry); an over-length SAX-REPEAT window raised
+  "alphabet_size=N exceeds the 0 multi-dimensional SAX vectors available to cluster"; and for an
+  unsigned NumPy window above the series length 2.5.0 raised another error, returned `{}` or
+  wrong words, or did not return, depending on the NumPy version and arguments (for example,
+  `np.uint64(40)` on 31 points with PAA 3 raised `TypeError` at NumPy 1.22.0 and a PAA segment
+  size error at 2.5.5). `cv_error` scores an over-length window 1.0 (see Results change) instead
+  of stopping DIRECT (#67).
+- **`sax_via_window` raises `ValueError: win_size must be a positive integer.`** for a boolean
+  `win_size` (`True`, `False`, `np.True_`, `np.False_`, or a 0-d boolean array), the message RRA
+  and HOT-SAX give; `series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`,
+  `classification_accuracy` and `classify_series` raise through it. The check follows the
+  function's other argument checks and precedes the errors that 2.5.0 raised later, in its loop
+  over the windows (`True` with `paa_size=0` raised `PAA segment size must be a positive
+  integer.`). In 2.5.0 `True` ran as a window of 1 (`sax_via_window(np.arange(5.0), True, 1)`
+  returned `{'b': [0]}`, and `{}` on an empty series), while `False` raised `PAA size cannot be
+  greater than the window size.` for `paa_size=1` (unchanged), `Cannot z-normalize an empty
+  series.` for `paa_size=0`, or returned empty words in `"energy"` mode
+  (`{'': [0, 1, 2, 3, 4, 5]}` on 5 points).
 - **`early_abandoned_euclidean` rejects inputs of different lengths and a negative or NaN
   `upper_limit`.** A negative cutoff squared to a positive bound, a NaN cutoff never abandoned,
   and inputs of different lengths were cut to the first one's length or raised `IndexError`.

@@ -124,30 +124,38 @@ def test_cv_error_and_optimize_accept_series_of_different_lengths():
     assert out["cv_error"] == 0.0
 
 
-@pytest.mark.parametrize("params", [(0, 0, 3), (0.4, 0.4, 3), (0, 1, 3), (0, 2, 3), (-2, -2, 3)])
-def test_cv_error_rejects_a_window_below_one_first(params):
-    """Issue #69: a rounded window below 1 raises, whatever the PAA size. 2.5.0 returned 1.0
-    when the PAA size exceeded it and failed in znorm or PAA otherwise."""
-    with pytest.raises(ValueError, match="^win_size must be a positive integer.$"):
-        cv_error(ROWS, LABELS, params)
-
-
 def test_cv_error_scores_a_window_at_and_one_past_the_series_length():
     assert cv_error(ROWS, LABELS, (24, 4, 3)) == 0.0  # 24 points: one word per row
     assert cv_error(ROWS, LABELS, (25, 4, 3)) == 1.0  # no word: a miss, not an error
-    # The check reads the rounded window: 0.6 rounds to 1.
-    assert cv_error(ROWS, LABELS, (0.6, 0.6, 3)) == cv_error(ROWS, LABELS, (1, 1, 3))
+
+
+def _short_series_set():
+    t = np.arange(24.0)
+    rows = [np.sin(t / 2 + k) for k in range(4)]
+    rows += [t * (k + 1) / 10 + np.cos(t * 3) for k in range(4)]
+    rows[0] = rows[0][:3]  # seven series of 24 points and one of 3
+    labels = [1, 1, 1, 1, 2, 2, 2, 2]
+    return rows, labels
+
+
+@pytest.mark.parametrize(
+    "n_labels, kwargs, error, message",
+    [
+        (7, {}, IndexError, None),
+        (8, {"tf_scheme": "bogus", "nfolds": 4}, ValueError, "unknown tf_scheme"),
+    ],
+)
+def test_cv_error_raises_before_it_scores(n_labels, kwargs, error, message):
+    rows, labels = _short_series_set()
+    with pytest.raises(error, match=message):
+        cv_error(rows, labels[:n_labels], (12, 3, 7), **kwargs)
 
 
 def test_search_skips_a_window_longer_than_the_shortest_series():
     """cv_error scores 1.0 for a window that train_tfidf rejects, so optimize_parameters does
     not pick one. Before, it scored the short series alone as a miss: 0.125 at window 12, and
     the search picked (12, 3, 7), for which training raises."""
-    t = np.arange(24.0)
-    rows = [np.sin(t / 2 + k) for k in range(4)]
-    rows += [t * (k + 1) / 10 + np.cos(t * 3) for k in range(4)]
-    rows[0] = rows[0][:3]  # seven series of 24 points and one of 3
-    labels = [1, 1, 1, 1, 2, 2, 2, 2]
+    rows, labels = _short_series_set()
     assert cv_error(rows, labels, (12, 3, 7)) == 1.0
     # The default window bounds start at 10, so no window scores: the result says so.
     assert optimize_parameters(rows, labels)["cv_error"] == 1.0

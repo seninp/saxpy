@@ -132,8 +132,7 @@ def cv_error(
     Returns
     -------
     float
-        A value in ``[0.0, 1.0]``. A rounded window below 1 raises ``ValueError``
-        first. Returns ``1.0`` immediately when ``paa > win``
+        A value in ``[0.0, 1.0]``. Returns ``1.0`` immediately when ``paa > win``
         (mirrors Java's early return and avoids ``sax_via_window``'s
         ``ValueError``) or when the rounded alphabet falls outside ``[2, 20]``, and
         ``1.0`` when the rounded window is longer than the shortest series, a window
@@ -154,8 +153,6 @@ def cv_error(
     _check_strategy(nr_strategy)
     train_data = _impute_each(train_data)
     win, paa, alphabet = _round_params(params)
-    if win < 1:
-        raise ValueError("win_size must be a positive integer.")
 
     # Guard before any SAX call: paa>win would crash sax_via_window, and an
     # out-of-range alphabet has no valid letters. Both are penalized, not raised.
@@ -170,6 +167,8 @@ def cv_error(
 
     folds = _make_folds(n_samples, nfolds, random_state)
 
+    too_long: list[int] = []  # rows shorter than the window
+
     # Each row's word bag, converted on first use: the same calls, in the same order, as
     # converting the rows of every fold, but each only once. A row shorter than the window
     # gets an empty bag (sax_via_window would raise), and the window scores 1.0 below.
@@ -180,8 +179,6 @@ def cv_error(
             too_long.append(i)
             return {}
         return series_to_wordbag(row, win, paa, alphabet, nr_strategy, znorm_threshold)
-
-    too_long: list[int] = []
 
     total_misclassified = 0
     fold_errors = []
@@ -290,10 +287,8 @@ def optimize_parameters(
     ------
     ValueError
         If fewer than two unique labels are present (classification is
-        undefined; SAX-VSM needs ``>= 2`` classes), if ``znorm_threshold``
-        is not finite and > 0 (0, negative, NaN or ``inf``), or if DIRECT samples a
-        window that rounds below 1 (``win_size must be a positive integer.``), which
-        only a lower window bound below 0.5 allows.
+        undefined; SAX-VSM needs ``>= 2`` classes), or if ``znorm_threshold``
+        is not finite and > 0 (0, negative, NaN or ``inf``).
     """
     _check_znorm_threshold(znorm_threshold)
     _check_strategy(nr_strategy)
