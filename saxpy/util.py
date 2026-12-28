@@ -1,34 +1,21 @@
 """Some helpers."""
 
-import re
+import warnings
+
+from saxpy.saxvsm import load_ucr_data
 
 
 def read_ucr_data(fname):
-    data = []
+    """Load a UCR dataset as a dict of labels to lists of Python float lists.
 
-    with open(fname) as fp:
-        read_lines = fp.readlines()
-        for line in read_lines:
-            tokens = re.split("\\s+", line.strip())
-
-            t0 = tokens.pop(0)
-            if re.match(r"^\d+?\.\d+?e[\+\-]?\d+?$", t0) is None:
-                class_label = t0
-            else:
-                class_label = str(int(float(t0)))
-
-            data_line = []
-            for token in tokens:
-                data_line.append(float(token))
-
-            data.append((class_label, data_line))
-
-    res = {}
-    for key, arr in data:
-        if key in res:
-            res[key].append(arr)
-        else:
-            dat = [arr]
-            res[key] = dat
-
-    return res
+    Deprecated since 2.6.0 and due for removal in a later release. Use
+    :func:`saxpy.saxvsm.load_ucr_data`, which returns each series as a NumPy
+    array. Both readers now use the same label rules, so fractional labels
+    such as ``1.5e+0`` and ``1.9e+0`` stay distinct.
+    """
+    warnings.warn(
+        "read_ucr_data is deprecated since 2.6.0. Use saxpy.saxvsm.load_ucr_data instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return {label: [row.tolist() for row in rows] for label, rows in load_ucr_data(fname).items()}
