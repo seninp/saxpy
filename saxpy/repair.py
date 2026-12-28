@@ -162,8 +162,24 @@ class _PriorityQueue:
 _RESERVED = re.compile(r"[R$\\]|\A\+?0*[1-9][0-9]{5,}\Z")
 
 
-def _check_tokens(tokens):
-    """Raise ``ValueError`` for the first token jmotif-gi rejects, naming it and its position."""
+def _check_tokens(s):
+    """Split at single spaces, reporting a misplaced space before any reserved token."""
+    if not s:
+        return []
+    position = None
+    if s.startswith(" "):
+        position = 0
+    elif (pair := s.find("  ")) != -1:
+        position = pair + 1
+    elif s.endswith(" "):
+        position = len(s) - 1
+    if position is not None:
+        raise ValueError(
+            f"space at position {position} is misplaced: use one space between tokens "
+            "and none at either end."
+        )
+
+    tokens = s.split(" ")
     for token in dict.fromkeys(tokens):
         if _RESERVED.search(token):
             raise ValueError(
@@ -171,6 +187,7 @@ def _check_tokens(tokens):
                 "names: a token must not contain R, $ or a backslash, or be an integer of "
                 "100000 or more."
             )
+    return tokens
 
 
 def _count_spaces(s):
@@ -183,8 +200,8 @@ def str_to_repair_grammar(s):
 
     Args:
         s: the input string, tokens separated by spaces (e.g. a SAX string from
-            :func:`saxpy.sax.sax_via_window`). As in jmotif-gi, only a space separates tokens,
-            and a leading, a trailing or a repeated space makes no token.
+            :func:`saxpy.sax.sax_via_window`). Use exactly one space between tokens.
+            Tabs and newlines are part of a token. The empty string gives R0 alone.
 
     Returns:
         A ``dict`` mapping ``rule_id -> GrammarRule``. Rule 0 is R0, the compressed top-level
@@ -194,6 +211,9 @@ def str_to_repair_grammar(s):
 
     Raises:
         TypeError: ``s`` is not a string.
+        ValueError: a leading, trailing or repeated space. The message gives its character
+            position from 0, counting the second space of a pair as the offending one.
+            Spaces are checked before reserved tokens.
         ValueError: a token contains ``R``, ``$`` or a backslash, or is an integer of 100000
             or more, as in jmotif-gi and :func:`saxpy.sequitur.str_to_sequitur_grammar` (such
             a token could clash with a rule name); the message names the token and its
@@ -211,12 +231,10 @@ def str_to_repair_grammar(s):
     if not isinstance(s, str):
         raise TypeError("RePair input must be a string of space-delimited tokens.")
 
-    # Tokens are the non-empty pieces between spaces, as jmotif-gi's StringTokenizer gives.
-    tokens = [t for t in s.split(" ") if t]
-    _check_tokens(tokens)
+    tokens = _check_tokens(s)
 
     if not tokens:
-        # Empty or space-only input: a degenerate grammar with only R0.
+        # Empty input: a degenerate grammar with only R0.
         r0 = GrammarRule(rule_id=0, rule_string="", expanded_rule_string=" ")
         r0.occurrences.append(-1)
         r0.intervals.append((0, 0))
@@ -394,9 +412,7 @@ def str_to_repair_grammar(s):
 
     # Assemble results.
     result = {}
-    r0_rule = GrammarRule(
-        rule_id=0, rule_string=r0_string, expanded_rule_string=" ".join(tokens) + " "
-    )
+    r0_rule = GrammarRule(rule_id=0, rule_string=r0_string, expanded_rule_string=s + " ")
     r0_rule.occurrences.append(-1)
     r0_rule.intervals.append((0, n))
     result[0] = r0_rule

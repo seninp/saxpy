@@ -76,21 +76,22 @@ All notable changes to saxpy are documented here. This project adheres to
   just `[2.0]`. Rows containing only commas and whitespace are still skipped.
 - **`read_ucr_data` raises `ValueError` for a nonfinite numeric label or a missing label on a row
   with samples.** The message names the file and line.
+- **`str_to_repair_grammar` and `str_to_sequitur_grammar` raise `ValueError` for a leading,
+  trailing or repeated space.** Use one space between tokens. The space error counts characters
+  from 0, pointing to the second space of a pair, whereas the reserved-token error counts tokens
+  from 0. Both functions check spaces before reserved tokens. The empty string is valid. Tabs and
+  newlines stay in their token. In 2.5.0 both functions counted six tokens in `"a  b a  b"`,
+  including two empty tokens: RePair gave R0 `"R2 R2"`, R1 `"a "` and R2 `"R1 b"`, Sequitur gave
+  R0 `"R1 R1"` and R1 `"a  b"`, and both now report the space at position 2.
 
 ### Deprecated
 - **`saxpy.util.read_ucr_data` emits a `DeprecationWarning` in 2.6.0** and will be removed in a
   later release. Use `saxpy.saxvsm.load_ucr_data`.
 
 ### Fixes
-- **`str_to_repair_grammar` and `str_to_sequitur_grammar` make no token of a leading, a trailing
-  or a repeated space,** as jmotif-gi's `StringTokenizer` does. Both made an empty token of each,
-  and rules of them: `"   "` gave a rule `' '` occurring twice. R0's `expanded_rule_string` is the
-  tokens joined by single spaces, with a trailing space, and the interval of R0 for an input with
-  no token is `(0, 0)`; for `""` it was `(0, 1)`. As in 2.5.0, only a space separates tokens: a
-  tab or a newline stays in its token. The position in a `ValueError` counts tokens;
-  `str_to_sequitur_grammar` counted the empty ones (`"  a  R1"`: position 1, where it was 4).
-  A non-empty string of tokens separated by single spaces, with no leading or trailing space,
-  gives the grammar of 2.5.0 (#64, #69).
+- **`str_to_repair_grammar` and `str_to_sequitur_grammar` give R0 the interval `(0, 0)` for the
+  empty string `""`,** where 2.5.0 gave `(0, 1)`. A non-empty string of tokens separated by single
+  spaces, with no leading or trailing space, gives the grammar of 2.5.0 (#64, #69).
 - **`cv_error` and `optimize_parameters` accept training series of different lengths,** as
   `train_tfidf` and `classify_series` do. `cv_error` stacked them with `np.asarray`, which raised
   `ValueError` with NumPy 1.24 and later, and built an object array with a warning before (#68).
