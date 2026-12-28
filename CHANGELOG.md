@@ -18,6 +18,12 @@ All notable changes to saxpy are documented here. This project adheres to
   older NumPy it counted only the short series as misses, so `optimize_parameters` could pick
   a window longer than the shortest series and `train_tfidf` skipped the short series. If
   every window sampled is that long, the search now returns one with `cv_error` 1.0 (#67, #68).
+- **`load_ucr_data` preserves empty or whitespace-only fields between commas as NaN.** They used
+  to disappear, shifting later samples to the left. For `a,1,,3` the reader returns
+  `[1.0, NaN, 3.0]`, which SAX-VSM fills to `[1.0, 2.0, 3.0]` before conversion to SAX words.
+  Words and classifications can change. One trailing comma ends the row. Each additional trailing
+  comma adds one missing sample, so `a,1,2,3,,,,` ends in three NaNs. Whitespace-separated rows
+  read as before.
 
 ### Now an error
 - **`str_to_repair_grammar` raises `ValueError` for a token reserved for rule names, and can break
@@ -60,6 +66,9 @@ All notable changes to saxpy are documented here. This project adheres to
   No saxpy search calls it (#69).
 - **`find_discords_rra` rejects `span_cache_mb=float("nan")`** with the message it gives for a
   negative value. NaN passed the `< 0` check and turned the span cache off (#69).
+- **`load_ucr_data` raises `ValueError` for an empty label on a row with samples.** The message
+  gives the file and line number. For `,1,2` the reader used to take `1` as the label and return
+  just `[2.0]`. Rows containing only commas and whitespace are still skipped.
 
 ### Fixes
 - **`str_to_repair_grammar` and `str_to_sequitur_grammar` make no token of a leading, a trailing
