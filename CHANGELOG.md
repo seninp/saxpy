@@ -12,6 +12,12 @@ All notable changes to saxpy are documented here. This project adheres to
   change by a permutation of its letters; with an alphabet of 2 it never does. Which windows
   share a word does not change, so `"exact"` keeps the windows it kept, and HOT-SAX with
   `sax_type="repeat"` finds the same discords. The other modes do not change (#66).
+- **`cv_error` scores 1.0 for a window longer than the shortest training series,** a window that
+  `train_tfidf` and `classification_accuracy` now reject. Equal-length series score as before.
+  With NumPy 1.24 and later, 2.5.0 raised on series of different lengths (see Fixes). With
+  older NumPy it counted only the short series as misses, so `optimize_parameters` could pick
+  a window longer than the shortest series and `train_tfidf` skipped the short series. If
+  every window sampled is that long, the search now returns one with `cv_error` 1.0 (#67, #68).
 
 ### Now an error
 - **`str_to_repair_grammar` raises `ValueError` for a token reserved for rule names, and can break
@@ -22,6 +28,38 @@ All notable changes to saxpy are documented here. This project adheres to
   built a rule `R1 R1` whose occurrence 0 covered four tokens but reported the interval `(0, 1)`,
   and R0 no longer expanded to the input. SAX words are lower-case letters, so
   `find_discords_rra` is not affected (#61).
+- **`sax_via_window` raises `ValueError: win_size cannot exceed the series length.`** for an
+  integer `win_size` above the series length (its first dimension), an empty series included,
+  as RRA and HOT-SAX do. It returned `{}`. `series_to_wordbag` and `classify_series` now raise
+  too, and so do `manyseries_to_wordbag`, `train_tfidf` and `classification_accuracy` for a set
+  that holds any series shorter than the window. In 2.5.0 they skipped such a series in training
+  and counted it as a miss in accuracy, and when every series was shorter they gave empty TF-IDF
+  vectors, accuracy 0.0 and `None` predictions. An input that raised in 2.5.0 raises the same
+  error, with these exceptions: a window that is not an integer keeps its `TypeError` but not
+  always the text; a boolean window (see the next entry); an over-length SAX-REPEAT window raised
+  "alphabet_size=N exceeds the 0 multi-dimensional SAX vectors available to cluster"; and for an
+  unsigned NumPy window above the series length 2.5.0 raised another error, returned `{}` or
+  wrong words, or did not return, depending on the NumPy version and arguments (for example,
+  `np.uint64(40)` on 31 points with PAA 3 raised `TypeError` at NumPy 1.22.0 and a PAA segment
+  size error at 2.5.5). `cv_error` scores an over-length window 1.0 (see Results change) instead
+  of stopping DIRECT (#67).
+- **`sax_via_window` raises `ValueError: win_size must be a positive integer.`** for a boolean
+  `win_size` (`True`, `False`, `np.True_`, `np.False_`, or a 0-d boolean array), the message RRA
+  and HOT-SAX give; `series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`,
+  `classification_accuracy` and `classify_series` raise through it. The check follows the
+  function's other argument checks and precedes the errors that 2.5.0 raised later, in its loop
+  over the windows (`True` with `paa_size=0` raised `PAA segment size must be a positive
+  integer.`). In 2.5.0 `True` ran as a window of 1 (`sax_via_window(np.arange(5.0), True, 1)`
+  returned `{'b': [0]}`, and `{}` on an empty series), while `False` raised `PAA size cannot be
+  greater than the window size.` for `paa_size=1` (unchanged), `Cannot z-normalize an empty
+  series.` for `paa_size=0`, or returned empty words in `"energy"` mode
+  (`{'': [0, 1, 2, 3, 4, 5]}` on 5 points).
+- **`early_abandoned_euclidean` rejects inputs of different lengths and a negative or NaN
+  `upper_limit`.** A negative cutoff squared to a positive bound, a NaN cutoff never abandoned,
+  and inputs of different lengths were cut to the first one's length or raised `IndexError`.
+  No saxpy search calls it (#69).
+- **`find_discords_rra` rejects `span_cache_mb=float("nan")`** with the message it gives for a
+  negative value. NaN passed the `< 0` check and turned the span cache off (#69).
 
 ### Fixes
 - **`str_to_repair_grammar` and `str_to_sequitur_grammar` make no token of a leading, a trailing
@@ -33,6 +71,12 @@ All notable changes to saxpy are documented here. This project adheres to
   `str_to_sequitur_grammar` counted the empty ones (`"  a  R1"`: position 1, where it was 4).
   A non-empty string of tokens separated by single spaces, with no leading or trailing space,
   gives the grammar of 2.5.0 (#64, #69).
+- **`cv_error` and `optimize_parameters` accept training series of different lengths,** as
+  `train_tfidf` and `classify_series` do. `cv_error` stacked them with `np.asarray`, which raised
+  `ValueError` with NumPy 1.24 and later, and built an object array with a warning before (#68).
+- **`manyseries_to_wordbag`, `train_tfidf`, `classification_accuracy` and `cv_error` accept
+  one-point series** (window 1, PAA 1), as `series_to_wordbag` does. `np.squeeze` turned such a
+  series into a 0-D array, and `sax_via_window` raised `IndexError` (#69).
 
 ### Performance
 - **`str_to_repair_grammar` keeps each digram's occurrences in a linked list over token

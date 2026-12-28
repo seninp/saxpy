@@ -104,3 +104,70 @@ def test_cv_error_takes_a_paa_size_equal_to_the_window():
 def test_cv_error_rounds_its_parameters():
     assert cv_error(ROWS, LABELS, (7.6, 3.6, 2.6)) == cv_error(ROWS, LABELS, (8, 4, 3)) == 0.0
     assert cv_error(ROWS, LABELS, (7, 3, 2)) == 0.5  # what truncation would give
+
+
+# "error": NumPy before 1.24 stacked ragged rows into an object array with a warning
+@pytest.mark.filterwarnings("error")
+def test_cv_error_and_optimize_accept_series_of_different_lengths():
+    """Issue #68: series of different lengths work in cv_error and optimize_parameters."""
+    uneven = [
+        np.arange(20.0),
+        2 * np.arange(26.0) + 1,
+        np.arange(22.0) + 3,
+        np.sin(np.arange(24.0)),
+        np.cos(np.arange(18.0)),
+        np.sin(np.arange(28.0) + 1),
+    ]
+    assert cv_error(uneven, LABELS, (8, 4, 3)) == 0.0
+    assert cv_error(uneven, LABELS, (8, 4, 3), nfolds=3, random_state=0) == 0.0
+    out = optimize_parameters(uneven, LABELS, bounds=((6, 12), (2, 6), (2, 4)), max_iter=2)
+    assert out["cv_error"] == 0.0
+
+
+def test_cv_error_scores_a_window_at_and_one_past_the_series_length():
+    assert cv_error(ROWS, LABELS, (24, 4, 3)) == 0.0  # 24 points: one word per row
+    assert cv_error(ROWS, LABELS, (25, 4, 3)) == 1.0  # no word: a miss, not an error
+
+
+def _short_series_set():
+    t = np.arange(24.0)
+    rows = [np.sin(t / 2 + k) for k in range(4)]
+    rows += [t * (k + 1) / 10 + np.cos(t * 3) for k in range(4)]
+    rows[0] = rows[0][:3]  # seven series of 24 points and one of 3
+    labels = [1, 1, 1, 1, 2, 2, 2, 2]
+    return rows, labels
+
+
+@pytest.mark.parametrize(
+    "n_labels, kwargs, error, message",
+    [
+        (7, {}, IndexError, None),
+        (8, {"tf_scheme": "bogus", "nfolds": 4}, ValueError, "unknown tf_scheme"),
+    ],
+)
+def test_cv_error_raises_before_it_scores(n_labels, kwargs, error, message):
+    rows, labels = _short_series_set()
+    with pytest.raises(error, match=message):
+        cv_error(rows, labels[:n_labels], (12, 3, 7), **kwargs)
+
+
+def test_search_skips_a_window_longer_than_the_shortest_series():
+    """cv_error scores 1.0 for a window that train_tfidf rejects, so optimize_parameters does
+    not pick one. Before, it scored the short series alone as a miss: 0.125 at window 12, and
+    the search picked (12, 3, 7), for which training raises."""
+    rows, labels = _short_series_set()
+    assert cv_error(rows, labels, (12, 3, 7)) == 1.0
+    # The default window bounds start at 10, so no window scores: the result says so.
+    assert optimize_parameters(rows, labels)["cv_error"] == 1.0
+    # Window bounds up to the long series: without the check the search picked (6, 3, 4).
+    out = optimize_parameters(rows, labels, bounds=((2, 24), (1, 4), (2, 6)), max_iter=5)
+    win, paa, alphabet = out["window_size"], out["paa_size"], out["alphabet_size"]
+    assert win <= 3
+    by_class = {1: rows[:4], 2: rows[4:]}
+    tfidf = train_tfidf(by_class, win, paa, alphabet)
+    assert 0.0 <= classification_accuracy(by_class, tfidf, win, paa, alphabet) <= 1.0  # no raise
+
+
+def test_cv_error_takes_one_point_series():
+    """Issue #69: a one-point row stays 1-D; np.squeeze made it 0-D, and IndexError."""
+    assert cv_error([[1.0], [2.0], [3.0], [4.0]], [1, 1, 2, 2], [1, 1, 3]) == 1.0
