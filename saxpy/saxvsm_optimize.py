@@ -106,10 +106,10 @@ def cv_error(
 
     Parameters
     ----------
-    train_data : array-like, shape (n_samples, series_length)
-        One training series per row.
+    train_data : array-like or sequence of 1-D array-like
+        One training series per item; the series may differ in length.
     train_labels : array-like, shape (n_samples,)
-        Class label per row (any hashable label).
+        Class label per series (any hashable label).
     params : sequence of float, length 3
         Continuous ``(window, paa, alphabet)`` point; rounded to ints internally
         (mirrors Java ``Math.round`` / R ``round``).
@@ -132,9 +132,12 @@ def cv_error(
     Returns
     -------
     float
-        A value in ``[0.0, 1.0]``. Returns ``1.0`` immediately when ``paa > win``
+        A value in ``[0.0, 1.0]``. A rounded window below 1 raises ``ValueError``
+        first. Returns ``1.0`` immediately when ``paa > win``
         (mirrors Java's early return and avoids ``sax_via_window``'s
-        ``ValueError``) or when the rounded alphabet falls outside ``[2, 20]``.
+        ``ValueError``) or when the rounded alphabet falls outside ``[2, 20]``, and
+        ``1.0`` when the rounded window is longer than the shortest series, a window
+        :func:`saxpy.saxvsm.train_tfidf` rejects.
         For LOOCV the error is the global misclassified/n ratio (Java's
         ``missclassified / totalSamples``); for k-fold it is the mean per-fold
         error (R's ``mean(errors)``) -- these coincide only for equal-sized
@@ -151,6 +154,8 @@ def cv_error(
     _check_strategy(nr_strategy)
     train_data = _impute_each(train_data)
     win, paa, alphabet = _round_params(params)
+    if win < 1:
+        raise ValueError("win_size must be a positive integer.")
 
     # Guard before any SAX call: paa>win would crash sax_via_window, and an
     # out-of-range alphabet has no valid letters. Both are penalized, not raised.
@@ -159,20 +164,24 @@ def cv_error(
     if alphabet < _MIN_ALPHABET or alphabet > _MAX_ALPHABET:
         return 1.0
 
-    data = np.asarray(train_data)
     labels = np.asarray(train_labels)
-    n_samples = data.shape[0]
+    n_samples = len(train_data)
     classes = list(dict.fromkeys(labels.tolist()))
 
     folds = _make_folds(n_samples, nfolds, random_state)
 
     # Each row's word bag, converted on first use: the same calls, in the same order, as
-    # converting the rows of every fold, but each only once.
+    # converting the rows of every fold, but each only once. A row shorter than the window
+    # gets an empty bag (sax_via_window would raise), and the window scores 1.0 below.
     @functools.cache
     def series_bag(i):
-        return series_to_wordbag(
-            np.squeeze(np.asarray(data[i])), win, paa, alphabet, nr_strategy, znorm_threshold
-        )
+        row = np.atleast_1d(np.squeeze(np.asarray(train_data[i])))
+        if win > len(row):
+            too_long.append(i)
+            return {}
+        return series_to_wordbag(row, win, paa, alphabet, nr_strategy, znorm_threshold)
+
+    too_long: list[int] = []
 
     total_misclassified = 0
     fold_errors = []
@@ -205,6 +214,11 @@ def cv_error(
         total_misclassified += fold_misclassified
         fold_errors.append(fold_misclassified / len(test_idx))
 
+    # A window longer than the shortest series is a miss everywhere: train_tfidf and
+    # classification_accuracy raise for it, so the search must not pick it. Scored after
+    # the loop, so every error the loop raises comes first, as in 2.5.0.
+    if too_long:
+        return 1.0
     if nfolds is None or nfolds >= n_samples:
         # LOOCV: global misclassified/n ratio (Java semantics).
         return total_misclassified / n_samples
@@ -252,9 +266,10 @@ def optimize_parameters(
     bounds : sequence of (lo, hi), length 3
         Continuous box for ``(window, paa, alphabet)``. NOTE: the default window
         upper bound (120) assumes a series length ``>= ~120`` (like CBF, L=128);
-        for shorter datasets set the window upper bound below the series length,
-        otherwise over-length windows silently yield empty bags (a
-        misclassification penalty that steers DIRECT away, not an error).
+        for shorter datasets set the window upper bound below the length of the
+        shortest series: a window longer than that scores 1.0 (a penalty that
+        steers DIRECT away, not an error), and if every sampled window is that long
+        the result has ``cv_error`` 1.0 and a window training rejects.
     max_iter, max_fun, locally_biased, f_min
         Forwarded to ``scipy.optimize.direct`` (as ``maxiter``, ``maxfun``,
         ``locally_biased``, ``f_min``).
@@ -275,8 +290,10 @@ def optimize_parameters(
     ------
     ValueError
         If fewer than two unique labels are present (classification is
-        undefined; SAX-VSM needs ``>= 2`` classes), or if ``znorm_threshold``
-        is not finite and > 0 (0, negative, NaN or ``inf``).
+        undefined; SAX-VSM needs ``>= 2`` classes), if ``znorm_threshold``
+        is not finite and > 0 (0, negative, NaN or ``inf``), or if DIRECT samples a
+        window that rounds below 1 (``win_size must be a positive integer.``), which
+        only a lower window bound below 0.5 allows.
     """
     _check_znorm_threshold(znorm_threshold)
     _check_strategy(nr_strategy)

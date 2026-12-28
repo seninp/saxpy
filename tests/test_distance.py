@@ -3,6 +3,7 @@
 import math
 
 import numpy as np
+import pytest
 
 from saxpy import distance
 from saxpy.distance import early_abandoned_euclidean
@@ -58,3 +59,17 @@ def test_early_abandon_keeps_a_distance_equal_to_the_limit():
     a, b = np.zeros(2), np.array([3.0, 4.0])
     assert early_abandoned_euclidean(a, b, 5.0) == 5.0
     assert math.isnan(early_abandoned_euclidean(a, b, 4.9))
+
+
+def test_early_abandon_rejects_bad_cutoff_and_unequal_lengths():
+    """Issue #69: a negative or NaN cutoff and inputs of different lengths raise."""
+    with pytest.raises(ValueError, match="upper_limit must be >= 0"):
+        early_abandoned_euclidean([0.0, 0.0], [0.5, 0.0], -1.0)
+    with pytest.raises(ValueError, match="upper_limit must be >= 0"):
+        early_abandoned_euclidean([0.0, 0.0], [5.0, 0.0], float("nan"))
+    with pytest.raises(ValueError, match="same length"):
+        early_abandoned_euclidean([0.0, 0.0], [0.0, 0.0, 9.0], 1.0)
+    with pytest.raises(ValueError, match="same length"):
+        early_abandoned_euclidean([0.0, 0.0, 9.0], [0.0, 0.0], 1.0)
+    assert early_abandoned_euclidean([0.0, 0.0], [0.0, 0.0], 0.0) == 0.0
+    assert early_abandoned_euclidean([0.0, 0.0], [3.0, 4.0], float("inf")) == 5.0

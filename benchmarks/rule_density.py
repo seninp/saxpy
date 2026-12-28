@@ -42,8 +42,14 @@ def rule_density(series, win_size, paa_size=4, alphabet_size=4, nr_strategy="non
     the end of the last window word b stands for (word b's own window without numerosity
     reduction), as in ``find_discords_rra``. R0, the whole string, is not a rule.
     """
-    words = sax_via_window(
-        series, win_size, paa_size, alphabet_size=alphabet_size, nr_strategy=nr_strategy
+    # sax_via_window raises for a window longer than the series; such a series has no word
+    # (and its PAA size is not checked)
+    words = (
+        sax_via_window(
+            series, win_size, paa_size, alphabet_size=alphabet_size, nr_strategy=nr_strategy
+        )
+        if win_size <= len(series)
+        else {}
     )
     word_at = {position: word for word, positions in words.items() for position in positions}
     starts = sorted(word_at)

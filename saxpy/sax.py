@@ -207,7 +207,8 @@ def sax_via_window(
     ``(time, dims)`` series. Any other value raises ``ValueError``.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
-    raises ``ValueError``.
+    raises ``ValueError``. So does an integer ``win_size`` above the series length (its
+    first dimension), as in RRA and HOT-SAX; an empty series therefore raises.
 
     # SAX-ENERGY
     >>> sax_via_window([[1, 2, 3], [4, 5, 6]], win_size=1, paa_size=3, sax_type='energy', nr_strategy=None)['abc']
@@ -272,6 +273,13 @@ def sax_via_window(
 
     # Breakpoints.
     cuts = cuts_for_asize(alphabet_size)
+
+    # No window fits: raise as saxpy.discord._check_win_size does, instead of returning {}.
+    # Checked after the other arguments, so an input that raised in 2.5.0 raises the same
+    # error, except SAX-REPEAT, which raised "alphabet_size exceeds the 0 ... vectors"; a
+    # win_size that is not an integer keeps its TypeError.
+    if _is_int(win_size) and win_size > series.shape[0]:
+        raise ValueError("win_size cannot exceed the series length.")
 
     # Dictionary mapping SAX words to indices.
     sax = defaultdict(list)

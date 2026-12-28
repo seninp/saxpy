@@ -50,7 +50,7 @@ def manyseries_to_wordbag(
     return _merge_bags(
         [
             series_to_wordbag(
-                np.squeeze(np.asarray(row)),
+                np.atleast_1d(np.squeeze(np.asarray(row))),
                 win_size,
                 paa_size,
                 alphabet_size,
@@ -387,7 +387,8 @@ def train_tfidf(
     """Train SAX-VSM class vectors from labeled training series.
 
     ``labeled_data`` maps each class label to a sequence of training series
-    (as returned by :func:`load_ucr_data`); the series may differ in length. Each class becomes one merged word
+    (as returned by :func:`load_ucr_data`); the series may differ in length, but one
+    shorter than ``win_size`` raises ``ValueError``. Each class becomes one merged word
     bag (:func:`manyseries_to_wordbag`); the bags are then TF*IDF-weighted
     (:func:`bags_to_tfidf`). Returns the tfidf structure ready for
     :func:`classify_series`.
@@ -485,7 +486,7 @@ def classification_accuracy(
     for true_label, series_list in test_data.items():
         for series in series_list:
             predicted = _classify_series(
-                np.squeeze(np.asarray(series)),
+                np.atleast_1d(np.squeeze(np.asarray(series))),
                 tfidf,
                 cache,
                 win_size,
