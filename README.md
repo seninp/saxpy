@@ -381,7 +381,11 @@ right, and on inputs without ties its grammars equal saxpy's.
 
 As jmotif-gi does, the function raises `ValueError` for a token that contains `R`, `$` or a
 backslash, or is an integer of 100000 or more: RePair would read `R1` as the name of rule R1. A
-SAX word is never such a token. A leading, a trailing or a repeated space makes no token.
+SAX word is never such a token.
+
+Use one space between tokens. A leading, trailing or repeated space raises `ValueError` before
+the token check. The message gives the character position from 0, pointing to the second
+space of a pair. Tabs and newlines stay in their token. The empty string gives only R0.
 
 ### Sequitur grammars
 
@@ -419,7 +423,7 @@ digram `b a` in both rules. In the grammars of five SAX strings of ecg0606, 5 to
 twice; of 4,000 random strings, 462 have such a digram and 8 a rule named once. Every grammar
 expands to its input.
 
-It checks the tokens and splits the string as `str_to_repair_grammar` and jmotif-gi do.
+It checks spaces and reserved tokens in the same order as `str_to_repair_grammar`.
 
 ### RRA discords
 
