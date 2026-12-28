@@ -339,7 +339,12 @@ def load_ucr_data(path):
 
     The format (shared by the jMotif Java/R demos) is one series per line:
     a class label in column 0, then the series values, whitespace- or
-    comma-separated. Labels are returned as strings, as written, with one exception: a
+    comma-separated. An empty or whitespace-only field between commas is a NaN
+    sample. The last trailing comma is a delimiter, so four trailing commas
+    add three NaNs. Lines of only commas or whitespace are skipped. A row
+    with samples but no label raises ``ValueError`` naming the line.
+
+    Labels are returned as strings, as written, with one exception: a
     label that is a whole number in decimal notation (``1``, ``01``, ``+1``, ``1.0``,
     ``1.0000000e+000``) becomes its digits, ``"1"``. The test is exact, with no rounding
     through float, so ``10000000000000001`` and ``10000000000000000`` stay two classes;
@@ -353,9 +358,16 @@ def load_ucr_data(path):
     data = {}
     with open(path) as fh:
         for row, line in enumerate(fh, start=1):
-            parts = [p for p in line.replace(",", " ").split() if p]
-            if not parts:
+            fields = line.split(",")
+            if not fields[0].strip():
+                if any(field.strip() for field in fields[1:]):
+                    raise ValueError(f"{path}: line {row}: the label is empty")
                 continue
+            # Only interior fields can be missing samples. A final comma ends the row.
+            for i in range(1, len(fields) - 1):
+                if not fields[i].strip():
+                    fields[i] = "nan"
+            parts = " ".join(fields).split()
             label = parts[0]
             try:
                 number = Decimal(label)

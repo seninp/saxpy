@@ -1,5 +1,6 @@
 """SAX-VSM inputs: UCR labels (SXP2-F12)."""
 
+import numpy as np
 import pytest
 
 from saxpy.saxvsm import load_ucr_data
@@ -56,3 +57,42 @@ def test_bad_value_names_the_line(tmp_path):
         ValueError, match=r"bad.txt: line 2: could not convert string to float: 'NA'$"
     ):
         load_ucr_data(path)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("a,1,,3", {"a": [[1, np.nan, 3]]}),
+        ("b,2,4,", {"b": [[2, 4]]}),
+        ("c,,1,2", {"c": [[np.nan, 1, 2]]}),
+        ("d,1,,", {"d": [[1, np.nan]]}),
+        ("e,1, ,3", {"e": [[1, np.nan, 3]]}),
+        ("f,1,2,3", {"f": [[1, 2, 3]]}),
+        ("g,1,,,4", {"g": [[1, np.nan, np.nan, 4]]}),
+        ("h  1 \t 3", {"h": [[1, 3]]}),
+        (",,,", {}),
+        (", ,", {}),
+        ("a,1,2\n,,,", {"a": [[1, 2]]}),
+        (",,1,2", "line 1: the label is empty"),
+        (",1,2", "line 1: the label is empty"),
+        (" ,1,2", "line 1: the label is empty"),
+        (",5", "line 1: the label is empty"),
+        ("a,1\n,5\nb,2", "line 2: the label is empty"),
+        ("a,1,2,3,,,,", {"a": [[1, 2, 3, np.nan, np.nan, np.nan]]}),
+        ("a 1,2,3", {"a": [[1, 2, 3]]}),
+        ("e,1,\t,3", {"e": [[1, np.nan, 3]]}),
+    ],
+)
+def test_ucr_sample_positions(tmp_path, text, expected):
+    """Before, empty samples vanished and a missing label made the first sample the label."""
+    path = tmp_path / "series.txt"
+    path.write_text(text + "\n")
+    if isinstance(expected, str):
+        with pytest.raises(ValueError) as exc:
+            load_ucr_data(path)
+        assert str(exc.value) == f"{path}: {expected}"
+        return
+    data = load_ucr_data(path)
+    assert data.keys() == expected.keys()
+    for label, rows in expected.items():
+        np.testing.assert_array_equal(data[label], rows)
