@@ -144,8 +144,8 @@ def str_to_sequitur_grammar(s):
 
     Args:
         s: the input string, tokens separated by spaces (e.g. a SAX string from
-            :func:`saxpy.sax.sax_via_window`). As in jmotif-gi, only a space separates tokens,
-            and a leading, a trailing or a repeated space makes no token.
+            :func:`saxpy.sax.sax_via_window`). Use exactly one space between tokens.
+            Tabs and newlines are part of a token. The empty string gives R0 alone.
 
     Returns:
         A ``dict`` mapping ``rule_id -> GrammarRule``, in ascending id. Rule 0 is R0, reported
@@ -159,6 +159,9 @@ def str_to_sequitur_grammar(s):
 
     Raises:
         TypeError: ``s`` is not a string.
+        ValueError: a leading, trailing or repeated space. The message gives its character
+            position from 0, counting the second space of a pair as the offending one.
+            Spaces are checked before reserved tokens.
         ValueError: a token contains ``R``, ``$`` or a backslash, or is an integer of 100000
             or more, as jmotif-gi rejects; the message names the token and its position,
             counted in tokens from 0.
@@ -174,8 +177,7 @@ def str_to_sequitur_grammar(s):
     """
     if not isinstance(s, str):
         raise TypeError("Sequitur input must be a string of space-delimited tokens.")
-    tokens = [t for t in s.split(" ") if t]
-    _check_tokens(tokens)
+    tokens = _check_tokens(s)
     ids = {}
     seq = [ids.setdefault(token, len(ids)) for token in tokens]
     names = list(ids)
@@ -233,7 +235,7 @@ def str_to_sequitur_grammar(s):
         walk += [(q, start + offset) for q, offset in reversed(named[r])]
 
     rule_strings = [" ".join(f"R{-v}" if v < 0 else names[v] for v in body) for body in bodies]
-    r0_expanded = " ".join(tokens) + " "
+    r0_expanded = s + " "
     grammar = {0: GrammarRule(0, rule_strings[0], r0_expanded, [-1], [(0, len(tokens))])}
     for r in range(1, len(bodies)):
         starts, last = occurrences[r], size[r] - 1

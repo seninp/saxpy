@@ -147,12 +147,5 @@ def test_a_deep_rule_hierarchy_needs_no_recursion():
     assert grammar[1].rule_string == "R2 t98"
 
 
-def test_sequitur_ignores_extra_spaces():
-    """Issue #69: repeated, leading or trailing spaces do not become empty tokens."""
-    assert str_to_sequitur_grammar("a  b a  b") == str_to_sequitur_grammar("a b a b")
-    assert str_to_sequitur_grammar("  a b a b  ") == str_to_sequitur_grammar("a b a b")
-    assert str_to_sequitur_grammar("   ") == {0: GrammarRule(0, "", " ", [-1], [(0, 0)])}
-    assert len(str_to_sequitur_grammar("a\tb a\tb")) == 1  # a tab is part of a token
-    # the position in the message counts tokens; 2.5.0 counted the empty pieces (4)
-    with pytest.raises(ValueError, match=re.escape("token 'R1' at position 1 is reserved")):
-        str_to_sequitur_grammar("  a  R1")
+def test_sequitur_keeps_tabs_inside_tokens():
+    assert len(str_to_sequitur_grammar("a\tb a\tb")) == 1
