@@ -254,9 +254,10 @@ def optimize_parameters(
     Selection tie-break: CV error is integer-quantized, so many points tie at the
     minimum. ``scipy.direct`` returns a single ``res.x``, so we ignore it for
     selection and instead scan every evaluated point: among all points at the
-    minimum observed error, we pick the one with the SMALLEST window (then the
-    natural tuple order on paa, alphabet). This matches the Java
-    ``SAXVSMDirectSampler`` loop.
+    minimum observed error, we pick the one with the SMALLEST window, then the
+    smallest paa, then the smallest alphabet. The Java ``SAXVSMDirectSampler``
+    loop also keeps the smallest window; among equal windows it keeps the first
+    point sampled.
 
     Parameters
     ----------

@@ -122,9 +122,9 @@ All notable changes to saxpy are documented here. This project adheres to
   `License-Expression`. `SECURITY.md` says how to report a vulnerability privately: through
   GitHub's private vulnerability reporting, or by email (#71).
 - **Repository:** `benchmarks/rule_density.py` still gives an all-zero curve for a window longer
-  than the series: it catches that error of `sax_via_window` and no other, so its output is that
-  of 2.5.0 (#67). `jupyter/vsm.ipynb` reads its data with `load_ucr_data`, and `SECURITY.md`
-  lists `read_ucr_data` as deprecated.
+  than the series: it catches that error of `sax_via_window` and no other, so a run of the script
+  gives the output of 2.5.0 (#67). `jupyter/vsm.ipynb` reads its data with `load_ucr_data`, and
+  `SECURITY.md` lists `read_ucr_data` as deprecated.
 
 ## [2.5.0] — 2026-12-23
 

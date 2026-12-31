@@ -21,7 +21,7 @@ DATA_DIR = os.path.join(os.path.dirname(__file__), os.pardir, "resources", "data
 CBF_TRAIN = os.path.join(DATA_DIR, "CBF_TRAIN")
 CBF_TEST = os.path.join(DATA_DIR, "CBF_TEST")
 
-# Discretization parameters from the jmotif-R README's CBF walkthrough.
+# Discretization parameters of the CBF example in saxpy's README.
 WIN, PAA, ALPHA, NR, THR = 60, 8, 6, "exact", 0.01
 
 
