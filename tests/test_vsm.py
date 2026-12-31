@@ -6,8 +6,11 @@ import numpy as np
 
 from saxpy.saxvsm import (
     bags_to_tfidf,
+    classification_accuracy,
     cosine_measure,
     cosine_similarity,
+    manyseries_to_wordbag,
+    series_to_wordbag,
     tfidf_to_vector,
     train_tfidf,
 )
@@ -75,3 +78,12 @@ def test_train_tfidf_passes_tf_scheme_on():
 
 def test_a_word_in_every_class_is_dropped():
     assert list(bags_to_tfidf({"a": {"x": 1, "y": 2}, "b": {"x": 2}})["vectors"]) == ["y"]
+
+
+def test_one_point_series_work_in_saxvsm_batch_functions():
+    """Issue #69: a one-point series stays 1-D; np.squeeze made it 0-D, and IndexError."""
+    assert manyseries_to_wordbag([[5.0]], win_size=1, paa_size=1) == series_to_wordbag(
+        [5.0], win_size=1, paa_size=1
+    )
+    tfidf = {"vectors": {"c": [1.0, 0.0]}, "classes": ["x", "y"]}  # [5.0] is "c" at alphabet 4
+    assert classification_accuracy({"x": [[5.0]]}, tfidf, 1, 1, 4) == 1.0

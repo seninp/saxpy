@@ -71,9 +71,26 @@ def test_the_curve_holds_more_occurrences_at_one_point_than_a_small_integer() ->
     assert (int(curve.max()), int(curve.sum())) == (243, 784_153)
 
 
+@pytest.mark.parametrize(
+    "series, win, kwargs, error, message",
+    [
+        ([0, 1, np.inf, 3, 4], 6, {}, ValueError, "series must be finite"),
+        (range(5), 6, {"nr_strategy": "bad"}, ValueError, "nr_strategy must be"),
+        (range(5), 6, {"alphabet_size": 40}, ValueError, "alphabet_size must be <= 20"),
+        (range(5), 6, {"paa_size": 200}, ValueError, "PAA size cannot be greater"),
+        (range(5), 6.0, {}, TypeError, "cannot be interpreted as an integer"),
+    ],
+)
+def test_a_long_window_keeps_other_errors(series, win, kwargs, error, message):
+    """Before, a window longer than the series hid all five errors behind a flat curve."""
+    with pytest.raises(error, match=message):
+        rd.rule_density(series, win, **kwargs)
+
+
 def test_a_series_shorter_than_the_window_has_a_flat_curve_and_no_window() -> None:
     curve = rd.rule_density(np.arange(50.0), 100)
     assert curve.tolist() == [0] * 50
+    assert rd.rule_density(np.arange(50.0), 51).tolist() == [0] * 50  # one past the length
     assert rd.window_means(curve, 100).size == 0
     assert rd.lowest_windows(rd.window_means(curve, 100), 100) == []
 

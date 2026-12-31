@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 
 from saxpy.repair import GrammarRule, str_to_repair_grammar
+from saxpy.sequitur import str_to_sequitur_grammar
 
 GOLDEN_SAX = os.path.join(os.path.dirname(__file__), "ecg_sax_string.txt")
 
@@ -256,17 +257,40 @@ def test_repair_keeps_tokens_jmotif_gi_accepts():
         assert grammar[1].rule_string == f"{token} a"
 
 
-def test_repair_ignores_extra_spaces():
-    """Issue #69: repeated, leading or trailing spaces do not become empty tokens."""
-    assert str_to_repair_grammar("a  b a  b") == str_to_repair_grammar("a b a b")
-    assert str_to_repair_grammar("  a b a b  ") == str_to_repair_grammar("a b a b")
-    for text in ("", "   "):  # no token
-        assert str_to_repair_grammar(text) == {0: GrammarRule(0, "", " ", [-1], [(0, 0)])}
-    # only a space separates tokens, as in jmotif-gi's StringTokenizer(s, " ")
+@pytest.mark.parametrize("infer", [str_to_repair_grammar, str_to_sequitur_grammar])
+@pytest.mark.parametrize(
+    "text, position",
+    [
+        (" a b", 0),
+        ("a b ", 3),
+        ("a  b a  b", 2),
+        ("abc   d", 4),
+        ("   ", 0),
+        ("  a b a b  ", 0),
+        ("  a  R1", 0),
+        ("R1  b", 3),
+        ("a\tb", None),
+        ("a b\t", None),
+        ("a\nb", None),
+        ("", None),
+    ],
+)
+def test_grammar_spaces(infer, text, position):
+    """Before, both grammars silently dropped empty pieces before checking tokens."""
+    if position is None:
+        count = text.count(" ") + 1 if text else 0
+        assert infer(text) == {0: GrammarRule(0, text, text + " ", [-1], [(0, count)])}
+        return
+    with pytest.raises(ValueError) as exc:
+        infer(text)
+    assert str(exc.value) == (
+        f"space at position {position} is misplaced: use one space between tokens "
+        "and none at either end."
+    )
+
+
+def test_repair_keeps_tabs_inside_tokens():
     assert str_to_repair_grammar("a\tb a\tb")[0].rule_string == "a\tb a\tb"
-    # the position in the message counts tokens, not the empty pieces between spaces
-    with pytest.raises(ValueError, match=re.escape("token 'R1' at position 1 is reserved")):
-        str_to_repair_grammar("  a  R1")
 
 
 def test_long_inputs_keep_the_grammars_of_2_5_0():
