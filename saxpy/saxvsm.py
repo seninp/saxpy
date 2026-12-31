@@ -328,7 +328,7 @@ def class_for_bag(distance_dict):
 # Convenience classifier layer (train / classify) + UCR data loader.
 #
 # These compose the building blocks above into a runnable SAX-VSM classifier,
-# matching the Java sax-vsm_classic (SAXVSMClassifier) and jmotif-R README §5.0
+# matching the Java sax-vsm_classic (SAXVSMClassifier) and jmotif-R README
 # walkthroughs. The pipeline is: per-class word bags -> TF*IDF class vectors;
 # classify a new series by the largest cosine similarity (smallest 1 - cosine).
 # ---------------------------------------------------------------------------
