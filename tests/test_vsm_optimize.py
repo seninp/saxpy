@@ -1,7 +1,7 @@
 """Tests for the DIRECT-based SAX-VSM parameter optimizer (saxpy.saxvsm_optimize).
 
-Uses the vendored CBF dataset. The golden mirrors the jmotif-R README §6.0
-result (DIRECT minimizes leave-out CV error on the train set, then the chosen
+Uses the vendored CBF dataset. The golden mirrors the jmotif-R README's
+parameter-search result (DIRECT minimizes leave-out CV error on the train set, then the chosen
 params classify the test set near-perfectly).
 """
 
@@ -42,7 +42,7 @@ def test_cv_error_alphabet_out_of_range_returns_one():
 
 def test_optimize_cbf_golden_accuracy():
     """GOLDEN: params chosen by DIRECT-CV on CBF train classify the test set
-    near-perfectly (>= 0.99), matching the jmotif-R README §6.0 result."""
+    near-perfectly (>= 0.99), matching the jmotif-R README's parameter-search result."""
     X, y = _cbf_train_matrix()
     res = optimize_parameters(X, y, max_iter=10, max_fun=80, nfolds=5, random_state=0)
     train = load_ucr_data(CBF_TRAIN)

@@ -1,4 +1,4 @@
-"""Measure RRA search time for several ``span_cache_mb`` budgets (README §6.0 table).
+"""Measure RRA search time for several ``span_cache_mb`` budgets (README RRA span cache table).
 
 Search time is the time spent inside the per-discord ``_find_best_rra_discord`` call, as in
 ``discord_bench.py``; each cell is the best of ``--repeats`` runs. Every budget must find the

@@ -116,12 +116,15 @@ All notable changes to saxpy are documented here. This project adheres to
   `win_size` check excludes; the occurrences of RRA's rule for uncovered stretches, which the
   search does not read; and the unread `cover` of each RRA interval. Results do not change (#64).
 - **Repository:** CI jobs get a read-only `GITHUB_TOKEN` (`permissions: contents: read`), and
-  each action is pinned to the commit of a release (`actions/checkout` v7.0.1,
-  `astral-sh/setup-uv` v7.6.0, `codecov/codecov-action` v7.1.1), which Dependabot's weekly PR
-  updates; the `floor` job fails if a workflow names an action by anything but a full commit
-  SHA. Building saxpy requires `hatchling>=1.27,<2`; 1.27 is the first to write the license as a
-  PEP 639 `License-Expression`. `SECURITY.md` says how to report a vulnerability privately:
-  through GitHub's private vulnerability reporting, or by email (#71).
+  each action is pinned to the commit of a release, which Dependabot's weekly PR updates; the
+  `floor` job fails if a workflow names an action by anything but a full commit SHA. Building
+  saxpy requires `hatchling>=1.27,<2`; 1.27 is the first to write the license as a PEP 639
+  `License-Expression`. `SECURITY.md` says how to report a vulnerability privately: through
+  GitHub's private vulnerability reporting, or by email (#71).
+- **Repository:** `benchmarks/rule_density.py` still gives an all-zero curve for a window longer
+  than the series: it catches that error of `sax_via_window` and no other, so a run of the script
+  gives the output of 2.5.0 (#67). `jupyter/vsm.ipynb` reads its data with `load_ucr_data`, and
+  `SECURITY.md` lists `read_ucr_data` as deprecated.
 
 ## [2.5.0] — 2026-12-23
 

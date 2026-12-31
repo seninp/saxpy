@@ -587,12 +587,12 @@ of [RRA discords](#rra-discords). jmotif-R 1.3.3 and GrammarViz 3.0.7 skip every
 starts where an already compared interval starts, as saxpy 2.1.0 did, so their RRA discords can
 differ from saxpy's.
 
-Under `"exact"` and `"mindist"` numerosity reduction, saxpy 2.5.0 and jmotif-gi 2.2.0 end a
-rule occurrence where its run of windows ends; jmotif-R 1.4.0 ends it at the first window of its
-last word, so RePair intervals and RRA results differ there. With `"none"` their RePair intervals
-agree. jmotif-R 1.4.0 and GrammarViz 3.1.0 keep a stretch no rule covers at a series end if it has
-max(2, PAA size) points, where saxpy also asks for the window's length, so their RRA discords can
-differ from saxpy's under every strategy.
+Under `"exact"` and `"mindist"` numerosity reduction, saxpy 2.5.0 and later, and jmotif-gi 2.2.0,
+end a rule occurrence where its run of windows ends; jmotif-R 1.4.0 ends it at the first window of
+its last word, so RePair intervals and RRA results differ there. With `"none"` their RePair
+intervals agree. jmotif-R 1.4.0 and GrammarViz 3.1.0 keep a stretch no rule covers at a series end
+if it has max(2, PAA size) points, where saxpy also asks for the window's length, so their RRA
+discords can differ from saxpy's under every strategy.
 
 `str_to_sequitur_grammar` gives the Sequitur grammar of jmotif-gi 2.2.0. On the 24,049 strings
 compared (4.2 million tokens: hand-written, random and constructed strings, and SAX strings of up to
