@@ -509,8 +509,8 @@ def find_discords_rra(
             ``TypeError``, before the series is imputed.
         span_cache_mb: memory budget, in MiB, for caching z-normalized spans
             during the search (default 256). RRA compares the same grammar
-            spans many times; caching them makes the search 6-9x faster on the
-            README datasets at a cost of memory (about 116 MiB at n = 35,040).
+            spans many times; caching them speeds up the search at a cost of
+            memory (see the README's RRA span cache section for times and sizes).
             When the budget fills, stored spans are still reused and further
             spans are computed on every call. A budget well below the search's
             working set gains little, so treat it as a memory bound rather than

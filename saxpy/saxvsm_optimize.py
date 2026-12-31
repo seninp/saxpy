@@ -6,7 +6,7 @@ cross-validation classification error on the TRAINING set*. The test set is
 never touched during optimization. The search uses ``scipy.optimize.direct``
 (the DIviding RECTangles global optimizer), giving saxpy parity with the Java
 ``sax-vsm_classic`` (``SAXVSMDirectSampler`` + ``SAXVSMCVErrorFunction``) and the
-jmotif-R README s6.0 recipe (``nloptr::directL`` + a hand-written ``cverror``
+jmotif-R README recipe (``nloptr::directL`` + a hand-written ``cverror``
 closure).
 
 The objective :func:`cv_error` builds per-class word bags from each CV fold's
@@ -102,7 +102,7 @@ def cv_error(
     This is the scalar objective DIRECT minimizes, computed entirely on training
     data (the test set is never touched), mirroring
     ``net.seninp.jmotif.direct.SAXVSMCVErrorFunction.valueAt`` and the jmotif-R
-    README s6.0 ``cverror(x)``.
+    README ``cverror(x)``.
 
     Parameters
     ----------
@@ -254,9 +254,10 @@ def optimize_parameters(
     Selection tie-break: CV error is integer-quantized, so many points tie at the
     minimum. ``scipy.direct`` returns a single ``res.x``, so we ignore it for
     selection and instead scan every evaluated point: among all points at the
-    minimum observed error, we pick the one with the SMALLEST window (then the
-    natural tuple order on paa, alphabet). This matches README s5.0's documented
-    convention and the Java ``SAXVSMDirectSampler`` loop.
+    minimum observed error, we pick the one with the SMALLEST window, then the
+    smallest paa, then the smallest alphabet. The Java ``SAXVSMDirectSampler``
+    loop also keeps the smallest window; among equal windows it keeps the first
+    point sampled.
 
     Parameters
     ----------
