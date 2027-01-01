@@ -91,6 +91,7 @@ use `importlib.import_module("saxpy.znorm")`.
 | Task | Import |
 |------|--------|
 | Sample ECG path | `from saxpy import ecg0606_path` |
+| NaN imputation | `from saxpy import interpolate_nan` |
 | z-normalization | `from saxpy.znorm import znorm` |
 | PAA | `from saxpy.paa import paa` |
 | SAX string / sliding window | `from saxpy.sax import ts_to_string, sax_by_chunking, sax_via_window` |
