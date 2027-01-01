@@ -69,10 +69,9 @@ def test_cv_error_nfolds_too_small_raises():
 
 def test_cv_error_counts_an_all_tie_as_a_miss():
     """When every class is at the same distance, the prediction is a miss (Java's rule),
-    not the first class. A window longer than the series gives empty bags, so every class is
-    at distance 1.0."""
-    X, y = _cbf_train_matrix()
-    assert cv_error(X[:12], y[:12], (200, 6, 4)) == 1.0
+    not the first class. Every series is identical, so both classes get the same words,
+    bags_to_tfidf drops them all, and every class is at distance 1.0."""
+    assert cv_error([T] * 4, ["a", "a", "b", "b"], (8, 4, 3)) == 1.0
 
 
 def test_optimize_picks_the_smallest_window_among_tied_minima(monkeypatch):
