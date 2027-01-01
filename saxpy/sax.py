@@ -370,56 +370,56 @@ def sax_via_window(
         # Sliding window across time dimension.
         prev_word = ""
         for i in range(series.shape[0] - win_size + 1):
-            # Subsection starting at this index.
-            sub_section = series[i : i + win_size]
-
             if fast_words is not None:
                 curr_word = next(fast_words)
+            else:
+                # Subsection starting at this index.
+                sub_section = series[i : i + win_size]
 
-            elif sax_type == "energy":
-                curr_word = ""
-                for energy_dist in sub_section:
-                    # Normalize energy distribution.
-                    energy_zn = znorm(energy_dist, znorm_threshold)
+                if sax_type == "energy":
+                    curr_word = ""
+                    for energy_dist in sub_section:
+                        # Normalize energy distribution.
+                        energy_zn = znorm(energy_dist, znorm_threshold)
 
-                    # PAA representation of energy distribution.
-                    paa_rep = paa(energy_zn, paa_size, "unidim")
+                        # PAA representation of energy distribution.
+                        paa_rep = paa(energy_zn, paa_size, "unidim")
 
-                    # SAX representation of the energy distribution.
-                    energy_word = ts_to_string(paa_rep, cuts)
+                        # SAX representation of the energy distribution.
+                        energy_word = ts_to_string(paa_rep, cuts)
 
-                    # Add to current word.
-                    curr_word += energy_word
+                        # Add to current word.
+                        curr_word += energy_word
 
-            elif sax_type == "independent":
-                curr_word = ""
-                for dim in range(sub_section.shape[1]):
-                    # Obtain the subsequence restricted to one dimension.
-                    one_dimension_sub_section = sub_section[:, dim]
+                elif sax_type == "independent":
+                    curr_word = ""
+                    for dim in range(sub_section.shape[1]):
+                        # Obtain the subsequence restricted to one dimension.
+                        one_dimension_sub_section = sub_section[:, dim]
 
+                        # Z-normalized subsection. A one-point window has SD 0, so it
+                        # becomes 0 and gets the middle letter, as in jmotif-sax.
+                        zn = znorm(one_dimension_sub_section, znorm_threshold)
+
+                        # PAA representation of subsection.
+                        paa_rep = paa(zn, paa_size, "unidim")
+
+                        # Get the SAX word - just a unidimensional SAX.
+                        one_dim_word = ts_to_string(paa_rep, cuts)
+
+                        # Add this dimensions' representation to the overall SAX word.
+                        curr_word += one_dim_word
+
+                else:
                     # Z-normalized subsection. A one-point window has SD 0, so it
                     # becomes 0 and gets the middle letter, as in jmotif-sax.
-                    zn = znorm(one_dimension_sub_section, znorm_threshold)
+                    zn = znorm(sub_section, znorm_threshold)
 
                     # PAA representation of subsection.
-                    paa_rep = paa(zn, paa_size, "unidim")
+                    paa_rep = paa(zn, paa_size, sax_type)
 
-                    # Get the SAX word - just a unidimensional SAX.
-                    one_dim_word = ts_to_string(paa_rep, cuts)
-
-                    # Add this dimensions' representation to the overall SAX word.
-                    curr_word += one_dim_word
-
-            else:
-                # Z-normalized subsection. A one-point window has SD 0, so it
-                # becomes 0 and gets the middle letter, as in jmotif-sax.
-                zn = znorm(sub_section, znorm_threshold)
-
-                # PAA representation of subsection.
-                paa_rep = paa(zn, paa_size, sax_type)
-
-                # SAX representation of subsection.
-                curr_word = ts_to_string(paa_rep, cuts)
+                    # SAX representation of subsection.
+                    curr_word = ts_to_string(paa_rep, cuts)
 
             if "" != prev_word:
                 if "exact" == nr_strategy and prev_word == curr_word:
