@@ -101,7 +101,7 @@ use `importlib.import_module("saxpy.znorm")`.
 | Grammar from a series | `from saxpy import series_to_grammar` |
 | RRA discords | `from saxpy import find_discords_rra` |
 | SAX-VSM classify | `from saxpy.saxvsm import load_ucr_data, train_tfidf, classify_series, classify_manyseries, classification_accuracy` |
-| SAX-VSM bags / TF\*IDF | `from saxpy.saxvsm import series_to_wordbag, manyseries_to_wordbag, bags_to_tfidf, cosine_distance, prepare_tfidf, check_bag, check_tfidf` |
+| SAX-VSM bags / TF\*IDF | `from saxpy.saxvsm import series_to_wordbag, manyseries_to_wordbag, bags_to_tfidf, cosine_distance, class_for_bag, prepare_tfidf, check_bag, check_tfidf` |
 | DIRECT parameter search | `from saxpy.saxvsm_optimize import optimize_parameters, cv_error` |
 
 ## Two kinds of use
@@ -145,6 +145,7 @@ them take.
 | `prepare_tfidf` | model | prepared model, for repeated calls |
 | `bags_to_tfidf` | `{label: bag}` | model |
 | `cosine_distance` (deprecated name: `cosine_similarity`) | model, bag | `{label: distance}` |
+| `class_for_bag` | `{label: distance}` | label with the smallest distance (first on ties) |
 | `str_to_repair_grammar`, `str_to_sequitur_grammar` | token string | `{rule_id: GrammarRule}` |
 | `znorm`, `paa` | values | z-normalized values; segment means |
 | `ts_to_string`, `cuts_for_asize` | values, breakpoints; alphabet size | letters; breakpoints |

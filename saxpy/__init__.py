@@ -18,6 +18,7 @@ _EXPORTS = {
     "bags_to_tfidf": ("saxpy.saxvsm", "bags_to_tfidf"),
     "check_bag": ("saxpy.saxvsm", "check_bag"),
     "check_tfidf": ("saxpy.saxvsm", "check_tfidf"),
+    "class_for_bag": ("saxpy.saxvsm", "class_for_bag"),
     "classify_manyseries": ("saxpy.saxvsm", "classify_manyseries"),
     "classify_series": ("saxpy.saxvsm", "classify_series"),
     "classification_accuracy": ("saxpy.saxvsm", "classification_accuracy"),
