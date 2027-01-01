@@ -151,6 +151,14 @@ def test_a_1d_series_is_converted_all_windows_together(ecg, monkeypatch):
             sax_via_window(*args, **kwargs)
 
 
+def test_column_vector_unidim_matches_1d(ecg):
+    """The (n, 1) column-vector unidim path runs per-window and must match 1-D words."""
+    series = ecg[:300]
+    assert dict(sax_via_window(series.reshape(-1, 1), 60, 5, 4)) == dict(
+        sax_via_window(series, 60, 5, 4)
+    )
+
+
 def test_multidimensional_modes_keep_their_errors(ecg, flat_stretches):
     series = np.column_stack([ecg[:100], ecg[900:1000], flat_stretches[150:250]])
     with pytest.raises(ValueError, match="PAA segment size cannot exceed the series length"):
