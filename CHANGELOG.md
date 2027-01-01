@@ -120,6 +120,11 @@ All notable changes to saxpy are documented here. This project adheres to
   series into a 0-D array, and `sax_via_window` raised `IndexError` (#69).
 
 ### Performance
+- **`sax_via_window` no longer slices every window when it converts all windows together.**
+  Only the window-by-window code reads the slice. On a series of 100,000 points (window 100,
+  PAA 4, alphabet 4) `sax_via_window` takes 124 ms, down from 135 ms (-7.8%), and
+  `classification_accuracy` on the CBF test set (900 series; window 60, PAA 8, alphabet 6) takes
+  158 ms, down from 166 ms (-4.7%).
 - **`str_to_repair_grammar` keeps each digram's occurrences in a linked list over token
   positions,** so removing an occurrence takes constant time; it took time in proportion to the
   number of occurrences, which made long runs quadratic. On the 536,577-token SAX string of
