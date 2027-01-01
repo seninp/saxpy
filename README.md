@@ -101,7 +101,7 @@ use `importlib.import_module("saxpy.znorm")`.
 | Grammar from a series | `from saxpy import series_to_grammar` |
 | RRA discords | `from saxpy import find_discords_rra` |
 | SAX-VSM classify | `from saxpy.saxvsm import load_ucr_data, train_tfidf, classify_series, classification_accuracy` |
-| SAX-VSM bags / TF\*IDF | `from saxpy.saxvsm import series_to_wordbag, manyseries_to_wordbag, bags_to_tfidf, cosine_distance` |
+| SAX-VSM bags / TF\*IDF | `from saxpy.saxvsm import series_to_wordbag, manyseries_to_wordbag, bags_to_tfidf, cosine_distance, prepare_tfidf` |
 | DIRECT parameter search | `from saxpy.saxvsm_optimize import optimize_parameters, cv_error` |
 
 ## SAX in a nutshell
@@ -567,7 +567,11 @@ classification_accuracy(test, tfidf, 60, 8, 6, "exact", 0.01)
 `ln(1 + tf)`) or `"smart"` (`1 + ln(tf)`);
 [Cross-implementation alignment](#cross-implementation-alignment) explains the default.
 `classify_series(series, tfidf, win_size, paa_size, ...)` classifies a single series and returns the
-predicted label, or `None` when every class ties.
+predicted label, or `None` when every class ties. `classify_series` and `cosine_distance` compute
+the class sums of the model on every call; for repeated calls, prepare the model once
+(`ready = prepare_tfidf(tfidf)`) and pass `ready` in place of `tfidf`. The prepared object is for
+the SAX-VSM functions only (no indexing, no JSON; keep the `dict` for saving), and `prepare_tfidf`
+raises `ValueError` if the model cannot be prepared.
 
 ### SAX-VSM parameter search
 

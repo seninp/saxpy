@@ -149,6 +149,8 @@ def bags_to_tfidf(bags_dict, tf_scheme="log1p"):
 
 def tfidf_to_vector(tfidf, vector_label):
     """VSM implementation."""
+    if isinstance(tfidf, _PreparedTfidf):
+        tfidf = tfidf._tfidf
     if vector_label in tfidf["classes"]:
         idx = tfidf["classes"].index(vector_label)
         weight_vec = {}
@@ -193,9 +195,60 @@ def cosine_distance(tfidf, test_bag):
     class vector.
 
     A smaller value means a closer match, so :func:`class_for_bag` picks the
-    class with the minimum value.
+    class with the minimum value. The class sums of ``tfidf`` are computed on every call;
+    for repeated calls pass a model from :func:`prepare_tfidf`.
     """
+    if isinstance(tfidf, _PreparedTfidf):
+        return _cosine_distances(tfidf._tfidf, tfidf._sums, test_bag)
     return _cosine_distances(tfidf, _class_sums(tfidf), test_bag)
+
+
+class _PreparedTfidf:
+    """A copy of a TF*IDF model with its class sums; see :func:`prepare_tfidf`."""
+
+    __slots__ = ("_tfidf", "_sums")
+
+    def __init__(self, tfidf, sums):
+        self._tfidf = tfidf
+        self._sums = sums
+
+
+def prepare_tfidf(tfidf):
+    """Return a prepared model with its class sums computed once, for repeated calls.
+
+    :func:`cosine_distance` and :func:`classify_series` compute the class sums from the whole
+    model on every call. Given the prepared model in place of ``tfidf`` they do not, and
+    return the same results; so do :func:`cosine_similarity`,
+    :func:`classification_accuracy` and :func:`tfidf_to_vector`.
+
+    The returned object is for the SAX-VSM functions only: it cannot be indexed or written as
+    JSON (keep the ``dict`` for saving), and a later change to ``tfidf`` does not reach it.
+    Passing an already prepared model returns it unchanged.
+
+    Raises ``ValueError`` if ``tfidf`` cannot be prepared. A model prepares when
+    ``tfidf["classes"]`` is a ``list`` of labels, no two equal under ``==``, that are all
+    built-in ``str``, ``int``, ``float`` or ``bool``, or all of one NumPy integer,
+    floating-point or ``np.str_`` type (not ``np.bool_`` or ``np.timedelta64``), and
+    ``tfidf["vectors"]`` a ``dict`` mapping built-in ``str`` words (not ``np.str_``) to
+    ``list`` weight rows of one ``float`` or ``np.float64`` per class, each 0 or of magnitude
+    ``1e-100`` to ``1e100``. A model built by :func:`train_tfidf` or :func:`bags_to_tfidf`
+    from checked bags and such labels prepares.
+    """
+    if isinstance(tfidf, _PreparedTfidf):
+        return tfidf
+    sums = _class_sums(tfidf)
+    if sums is None:
+        raise ValueError(
+            "tfidf cannot be prepared: expected tfidf['classes'] a list of distinct labels, "
+            "all built-in str, int, float or bool or all of one NumPy integer, floating-point "
+            "or np.str_ type, and tfidf['vectors'] a dict of built-in str words to lists of one "
+            "float or np.float64 weight per class, each 0 or of magnitude 1e-100 to 1e100"
+        )
+    copy = {
+        "classes": list(tfidf["classes"]),
+        "vectors": {word: list(weights) for word, weights in tfidf["vectors"].items()},
+    }
+    return _PreparedTfidf(copy, sums)
 
 
 # A weight of 0 or of magnitude 1e-100..1e100 squares to 1e-200..1e200, so no square
@@ -443,7 +496,8 @@ def classify_series(
     rather than letting dict order pick a winner.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
-    raises ``ValueError``.
+    raises ``ValueError``. The class sums of ``tfidf`` are computed on every call; for
+    repeated calls pass a model from :func:`prepare_tfidf`.
     """
     return _classify_series(
         series, tfidf, {}, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold
@@ -463,9 +517,12 @@ def _classify_series(
     test_bag = series_to_wordbag(
         series, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold
     )
-    if "sums" not in cache:
-        cache["sums"] = _class_sums(tfidf)
-    distances = _cosine_distances(tfidf, cache["sums"], test_bag)
+    if isinstance(tfidf, _PreparedTfidf):
+        distances = _cosine_distances(tfidf._tfidf, tfidf._sums, test_bag)
+    else:
+        if "sums" not in cache:
+            cache["sums"] = _class_sums(tfidf)
+        distances = _cosine_distances(tfidf, cache["sums"], test_bag)
     if len(set(distances.values())) <= 1:
         return None
     return class_for_bag(distances)

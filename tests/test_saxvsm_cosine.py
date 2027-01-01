@@ -9,6 +9,7 @@ Python type, and every error its type and message. ``test_pins_cv.py`` pins ``cv
 """
 
 import itertools
+import json
 import struct
 import warnings
 from pathlib import Path
@@ -23,8 +24,10 @@ from saxpy.saxvsm import (
     classify_series,
     cosine_distance,
     cosine_measure,
+    cosine_similarity,
     load_ucr_data,
     manyseries_to_wordbag,
+    prepare_tfidf,
     tfidf_to_vector,
     train_tfidf,
 )
@@ -358,3 +361,88 @@ def test_subclasses_and_odd_containers_take_the_per_class_code(tfidf, test_bag):
     """The fast path checks exact types, so a subclass that changes membership, items or
     indexing gets the per-class code and its result."""
     assert_same(tfidf, test_bag)
+
+
+@pytest.mark.parametrize("case", ["plain", "empty", "mutated_after_prepare"])
+def test_prepare_tfidf(case, cbf, monkeypatch):
+    """``prepare_tfidf`` matches plain dicts bit-for-bit, leaves the source dict untouched,
+    isolates itself from later edits, and avoids per-call ``_class_sums`` work."""
+    import saxpy
+
+    assert saxpy.prepare_tfidf is prepare_tfidf
+    if case == "plain":
+        train, test = cbf
+        model = train_tfidf(train, 60, 8, 6)
+        keys_before = list(model.keys())
+        prep = prepare_tfidf(model)
+        assert prepare_tfidf(prep) is prep
+        assert list(model.keys()) == keys_before
+        with pytest.raises(TypeError):
+            _ = prep["classes"]
+        with pytest.raises(TypeError):
+            json.dumps(prep)
+        calls = counting(monkeypatch, vsm, "_class_sums")
+        row = test["1"][0]
+        bag = vsm.series_to_wordbag(row, 60, 8, 6)
+        assert bits(cosine_distance(prep, bag)) == bits(reference(model, bag))
+        assert bits(cosine_similarity(prep, bag)) == bits(reference(model, bag))
+        assert classify_series(row, prep, 60, 8, 6) == classify_series(row, model, 60, 8, 6)
+        assert classification_accuracy(test, prep, 60, 8, 6) == 1.0
+        for cls in model["classes"]:
+            assert tfidf_to_vector(prep, cls) == tfidf_to_vector(model, cls)
+        assert len(calls) == 1  # only the plain-model classify_series call above
+    elif case == "empty":
+        model = {"classes": [], "vectors": {}}
+        prep = prepare_tfidf(model)
+        assert cosine_distance(prep, {"aa": 1}) == {}
+    else:  # mutated_after_prepare
+        model = {
+            "classes": ["a", "b"],
+            "vectors": {"aa": [1.0, 0.0], "bb": [0.0, 1.0]},
+        }
+        want = bits(cosine_distance(model, {"aa": 1, "cc": 2}))
+        prep = prepare_tfidf(model)
+        model["vectors"]["cc"] = [0.0, 5.0]
+        model["vectors"]["aa"][0] = 99.0
+        model["classes"].append("c")
+        assert bits(cosine_distance(prep, {"aa": 1, "cc": 2})) == want
+        assert tfidf_to_vector(prep, "a") == {"aa": 1.0, "bb": 0.0}
+
+
+@pytest.mark.parametrize(
+    "bad_model",
+    [
+        pytest.param(
+            {"classes": ["c1", "c2"], "vectors": {"aa": (1.0, 0.0)}},
+            id="tuple_weights",
+        ),
+        pytest.param(
+            {"classes": ["c1", "c2"], "vectors": {"aa": [float("nan"), 0.0]}},
+            id="nan_weight",
+        ),
+        pytest.param(
+            {"classes": ["c1", "c1"], "vectors": {"aa": [1.0, 0.0]}},
+            id="repeated_class",
+        ),
+        pytest.param(
+            {"classes": ["c1", "c2"], "vectors": {"aa": [f32(1.0), f32(0.0)]}},
+            id="float32_weight",
+        ),
+        pytest.param(with_word([1.0]), id="short_weights"),
+    ],
+)
+def test_prepare_tfidf_rejects_unpreparable_model(bad_model):
+    with pytest.raises(ValueError, match=r"^tfidf cannot be prepared:"):
+        prepare_tfidf(bad_model)
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [[1, 2], [np.int64(1), np.int64(2)], [np.str_("a"), np.str_("b")]],
+    ids=["int", "np_int64", "np_str"],
+)
+def test_prepare_tfidf_takes_ordinary_labels(labels):
+    model = bags_to_tfidf({labels[0]: {"aa": 2, "bb": 1}, labels[1]: {"bb": 1, "cc": 2}})
+    prep = prepare_tfidf(model)
+    for bag in ({"aa": 1, "cc": 3}, {"bb": 2}, {"zz": 1}):
+        assert outcome(cosine_distance, prep, bag) == outcome(cosine_distance, model, bag)

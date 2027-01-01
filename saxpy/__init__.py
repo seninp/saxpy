@@ -31,6 +31,7 @@ _EXPORTS = {
     "manyseries_to_wordbag": ("saxpy.saxvsm", "manyseries_to_wordbag"),
     "optimize_parameters": ("saxpy.saxvsm_optimize", "optimize_parameters"),
     "paa": ("saxpy.paa", "paa"),
+    "prepare_tfidf": ("saxpy.saxvsm", "prepare_tfidf"),
     "sax_by_chunking": ("saxpy.sax", "sax_by_chunking"),
     "sax_via_window": ("saxpy.sax", "sax_via_window"),
     "series_to_grammar": ("saxpy.rra", "series_to_grammar"),
