@@ -125,7 +125,9 @@ def test_a_row_with_sd_equal_to_the_threshold_is_normalized():
 
 def test_a_1d_series_is_converted_all_windows_together(ecg, monkeypatch):
     """The per-window code calls ``znorm`` once a window; the all-windows path never does.
-    ``"repeat"`` and a threshold that is not a float stay with the per-window code."""
+    ``"repeat"`` and a 2-D column in ``"unidim"`` stay with the per-window code;
+    non-float thresholds (``np.float32``, ``int``) are converted once with ``float()`` and
+    take the all-windows path."""
 
     def per_window(*args, **kwargs):
         raise AssertionError("converted window by window")
@@ -136,19 +138,46 @@ def test_a_1d_series_is_converted_all_windows_together(ecg, monkeypatch):
     sax_via_window(series, np.int64(60), np.int8(5), 4)
     sax_via_window(series, 300, 5, 4)  # one window
     sax_via_window(series, 60, 5, 4, znorm_threshold=np.float64(0.01))
+    sax_via_window(series, 60, 5, 4, znorm_threshold=np.float32(0.01))
+    sax_via_window(series, 60, 5, 4, znorm_threshold=1)
     two = np.column_stack([series, series[::-1]])
     sax_via_window(two, 60, 5, 4, sax_type="independent")
+    sax_via_window(two, 60, 5, 4, sax_type="independent", znorm_threshold=np.float32(0.01))
     sax_via_window(two, 60, 2, 4, sax_type="energy")
+    sax_via_window(two, 60, 2, 4, sax_type="energy", znorm_threshold=1)
     for args, kwargs in (
         ((series.reshape(-1, 1), 60, 5, 4), {}),  # a column
-        ((series, 60, 5, 4), {"znorm_threshold": np.float32(0.01)}),
-        ((series, 60, 5, 4), {"znorm_threshold": 1}),
         ((two, 60, 5, 4), {"sax_type": "repeat"}),
-        ((two, 60, 5, 4), {"sax_type": "independent", "znorm_threshold": np.float32(0.01)}),
-        ((two, 60, 2, 4), {"sax_type": "energy", "znorm_threshold": 1}),
     ):
         with pytest.raises(AssertionError, match="window by window"):
             sax_via_window(*args, **kwargs)
+
+
+@pytest.mark.parametrize(
+    "threshold",
+    [np.float32(0.01), np.float16(0.01), 1, np.int64(1)],
+    ids=["float32", "float16", "int", "int64"],
+)
+def test_non_float_threshold_matches_float_conversion(ecg, threshold):
+    """Any accepted threshold gives the exact result of ``float(threshold)``, including a
+    window whose SD lies within float32 rounding below ``np.float32(0.01)``."""
+    series = ecg[:300]
+    assert dict(sax_via_window(series, 60, 5, 4, znorm_threshold=threshold)) == dict(
+        sax_via_window(series, 60, 5, 4, znorm_threshold=float(threshold))
+    )
+    boundary = np.tile([0.0099999995, -0.0099999995], 4)
+    assert dict(sax_via_window(boundary, 4, 4, 4, "none", threshold)) == dict(
+        sax_via_window(boundary, 4, 4, 4, "none", float(threshold))
+    )
+
+
+def test_a_float32_threshold_at_its_boundary_gives_a_flat_column_window():
+    """A column takes the per-window code. Its windows have SD 0.0099999995, within float32
+    rounding below ``np.float32(0.01)``: flat after ``float()``, as under NumPy 1.x."""
+    column = np.tile([0.0099999995, -0.0099999995], 4).reshape(-1, 1)
+    assert dict(sax_via_window(column, 4, 4, 4, "none", np.float32(0.01))) == {
+        "cccc": [0, 1, 2, 3, 4]
+    }
 
 
 def test_column_vector_unidim_matches_1d(ecg):

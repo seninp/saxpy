@@ -136,16 +136,14 @@ def _all_window_words(series, win_size, paa_size, cuts, znorm_threshold, sax_typ
     the windows of every dimension, joining their words, and ``"energy"`` converts each time
     point (its values across the dimensions) once and joins the words of the points in a
     window. ``None`` means the per-window code must do the work and raise its errors:
-    ``"repeat"``, a 2-D series in ``"unidim"``, a series without dimensions, sizes that are
-    not integers or do not fit, and a threshold that is not a float (``np.float32``, an int,
-    a subclass), which compares with a standard deviation under that type's own rules.
-    :func:`sax_via_window` has already raised for a PAA size above the window and for a 1-D
+    ``"repeat"``, a 2-D series in ``"unidim"``, a series without dimensions, and sizes that
+    are not integers or do not fit. ``znorm_threshold`` is a ``float``: :func:`sax_via_window`
+    converts it once, and has already raised for a PAA size above the window and for a 1-D
     series in the multi-dimensional modes.
     """
     if not (
         _is_int(win_size)
         and _is_int(paa_size)
-        and type(znorm_threshold) in (float, np.float64)
         and 1 <= win_size <= series.shape[0]
         and paa_size >= 1
     ):
@@ -244,6 +242,7 @@ def sax_via_window(
 
     """
     _check_znorm_threshold(znorm_threshold)
+    znorm_threshold = float(znorm_threshold)
     _check_strategy(nr_strategy, sax_type)
 
     # Convert to a float array, NaN imputed (a 2-D series one dimension at a time).

@@ -169,10 +169,6 @@ def test_a_size_that_is_not_an_integer_is_a_type_error(win_size, paa_size):
         sax_via_window(ECG[:300], win_size, paa_size, 4)
 
 
-class Threshold(float):
-    """Equal to its float but not a float by type, so sax_via_window goes window by window."""
-
-
 @pytest.mark.parametrize("nr_strategy", ["none", "exact", "mindist"])
 @pytest.mark.parametrize(
     ("sax_type", "series", "sizes"),
@@ -186,10 +182,11 @@ class Threshold(float):
     ids=["unidim", "independent", "independent, one column", "energy", "energy, one column"],
 )
 def test_per_window_code_gives_the_words_of_the_vectorized_path(
-    sax_type, series, sizes, nr_strategy
+    sax_type, series, sizes, nr_strategy, monkeypatch
 ):
     fast = sax_via_window(series, *sizes, nr_strategy, 0.01, sax_type=sax_type)
-    slow = sax_via_window(series, *sizes, nr_strategy, Threshold(0.01), sax_type=sax_type)
+    monkeypatch.setattr(sax_module, "_all_window_words", lambda *a: None)
+    slow = sax_via_window(series, *sizes, nr_strategy, 0.01, sax_type=sax_type)
     assert fast
     assert [(w, list(p)) for w, p in slow.items()] == [(w, list(p)) for w, p in fast.items()]
 

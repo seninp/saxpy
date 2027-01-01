@@ -6,6 +6,11 @@ All notable changes to saxpy are documented here. This project adheres to
 ## [Unreleased]
 
 ### Results change
+- **`sax_via_window` and the functions built on it, with a NumPy threshold narrower than
+  `float64` (`np.float32`, `np.float16`, or a 0-d array of one) under NumPy 2.x:** a window whose
+  standard deviation lies within that type's rounding below the threshold (0.0099999995 against
+  `np.float32(0.01)`) was normalized in 2.5.0 and is now flat, as it is under NumPy 1.x (see
+  Performance).
 - **SAX-REPEAT (`sax_via_window(..., sax_type="repeat")`): the k-means cluster with the
   lexicographically smallest centroid, first coordinate first, gets the letter `a`, the next
   `b`, and so on.** Earlier releases used the inverse of that ranking. A word can therefore
@@ -95,6 +100,17 @@ All notable changes to saxpy are documented here. This project adheres to
   newlines stay in their token. In 2.5.0 both functions counted six tokens in `"a  b a  b"`,
   including two empty tokens: RePair gave R0 `"R2 R2"`, R1 `"a "` and R2 `"R1 b"`, Sequitur gave
   R0 `"R1 R1"` and R1 `"a  b"`, and both now report the space at position 2.
+- **`sax_via_window` raises `TypeError: only 0-dimensional arrays can be converted to Python
+  scalars` under NumPy 2.4, 2.5 and 2.6 for a `znorm_threshold` given as a one-element array**
+  (`np.array([0.01])`, as `np.percentile(v, [5])` returns), and so do the functions built on it:
+  `series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`, `classify_series`,
+  `classification_accuracy`, `cv_error`, `optimize_parameters`, `find_discords_hotsax`,
+  `find_discords_rra` and `series_to_grammar`. 2.5.0 accepted such an array. Pass a number, for
+  example `float(np.percentile(np.abs(v), 5))`. Under NumPy 1.22, 1.26 and 2.1 to 2.3 these
+  functions accept the array (NumPy warns with a `DeprecationWarning` at all of these but 1.22);
+  with a `float32` array, a window within float32 rounding below it is now flat where 2.5.0
+  normalized it, at each of these versions. `sax_by_chunking`, `znorm` and
+  `find_discords_brute_force` still accept the array at all of these versions.
 
 ### Deprecated
 - **`saxpy.util.read_ucr_data` emits a `DeprecationWarning` in 2.6.0** and will be removed in a
@@ -120,6 +136,14 @@ All notable changes to saxpy are documented here. This project adheres to
   series into a 0-D array, and `sax_via_window` raised `IndexError` (#69).
 
 ### Performance
+- **A `znorm_threshold` that is not a `float` no longer sends `sax_via_window` to the
+  window-by-window code.** The threshold is converted with `float()` once, after it is checked,
+  so `np.float32(0.01)` or `1` is converted with all windows together. On a series of 100,000
+  points (window 100, PAA 4, alphabet 4) with `znorm_threshold=np.float32(0.01)`,
+  `sax_via_window` takes 123 ms, down from 1,950 ms (-93.7%); with a `float` threshold it takes
+  123 ms against 122 ms before (+0.3%). The result is that of `float(znorm_threshold)`, which
+  under NumPy 2.x changes the result for a NumPy threshold narrower than `float64` (see Results
+  change).
 - **`sax_via_window` no longer slices every window when it converts all windows together.**
   Only the window-by-window code reads the slice. On a series of 100,000 points (window 100,
   PAA 4, alphabet 4) `sax_via_window` takes 124 ms, down from 135 ms (-7.8%), and
