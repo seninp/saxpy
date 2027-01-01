@@ -32,9 +32,9 @@ from scipy.optimize import direct
 from saxpy.impute import _impute_each
 from saxpy.sax import _check_strategy
 from saxpy.saxvsm import (
-    _class_sums,
     _cosine_distances,
     _merge_bags,
+    _trusted_class_sums,
     bags_to_tfidf,
     class_for_bag,
     series_to_wordbag,
@@ -192,7 +192,7 @@ def cv_error(
             for cls in classes
         }
         tfidf = bags_to_tfidf(bags, tf_scheme=tf_scheme)
-        sums = _class_sums(tfidf)  # bags_to_tfidf output: never raises
+        sums = _trusted_class_sums(tfidf)  # bags_to_tfidf output: never raises
 
         fold_misclassified = 0
         for i in test_idx:
