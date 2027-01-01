@@ -487,7 +487,9 @@ def find_discords_rra(
 
     Args:
         series: the 1-D input time series.
-        win_size: the sliding window size for the SAX step.
+        win_size: the sliding window size for the SAX step: an integer from 1 to
+            the series length (NumPy integers and 0-d integer arrays included,
+            booleans not).
         paa_size: the PAA size.
         alphabet_size: the SAX alphabet size.
         nr_strategy: numerosity-reduction strategy (``"none"``, ``"exact"``,
@@ -550,7 +552,7 @@ def find_discords_rra(
     _check_seed(random_state, python_rng=True)
     _check_num_discords(num_discords)
     series = np.asarray(_impute(series), dtype=float)
-    _check_win_size(win_size, len(series))
+    win_size = _check_win_size(win_size, len(series))
     if span_cache_mb is not None and not span_cache_mb >= 0:  # NaN too
         raise ValueError("span_cache_mb must be >= 0 or None.")
 

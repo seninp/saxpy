@@ -2,6 +2,7 @@
 
 import logging
 import numbers
+import operator
 import random
 
 import numpy as np
@@ -97,12 +98,20 @@ def _python_rng(random_state):
 
 
 def _check_win_size(win_size, n):
-    """Raise ``ValueError`` unless ``win_size`` is an integer from 1 to ``n``, the series
-    length. ``True`` and ``False`` are not window sizes."""
-    if isinstance(win_size, bool) or not isinstance(win_size, numbers.Integral) or win_size < 1:
+    """Check that ``win_size`` is an integer from 1 to ``n``, the series length, and return
+    it as a Python ``int``. NumPy integers and 0-d integer arrays are accepted; ``True``,
+    ``False``, NumPy booleans and 0-d boolean arrays are not."""
+    if isinstance(win_size, bool | np.bool_):  # NumPy 1.x lets operator.index take np.bool_
+        raise ValueError("win_size must be a positive integer.")
+    try:
+        win_size = operator.index(win_size)
+    except TypeError:
+        raise ValueError("win_size must be a positive integer.") from None
+    if win_size < 1:
         raise ValueError("win_size must be a positive integer.")
     if win_size > n:
         raise ValueError("win_size cannot exceed the series length.")
+    return win_size
 
 
 def find_discords_brute_force(
@@ -131,8 +140,8 @@ def find_discords_brute_force(
     ``True`` and ``False`` included, ``TypeError``, before the series is imputed.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
-    raises ``ValueError``, and so does a ``win_size`` that is not an integer from 1 to
-    the series length.
+    raises ``ValueError``, and so does a ``win_size`` that is not an integer (NumPy
+    integers and 0-d integer arrays included, booleans not) from 1 to the series length.
 
     ``num_discords`` must be an int >= 1 (NumPy integers included): 0 or a negative int
     raises ``ValueError``, and any other type, ``True`` and ``False`` included,
@@ -143,7 +152,7 @@ def find_discords_brute_force(
     _check_seed(random_state, python_rng=True)
     _check_num_discords(num_discords)
     series = _impute(series)
-    _check_win_size(win_size, len(series))
+    win_size = _check_win_size(win_size, len(series))
     rng = _python_rng(random_state)
 
     discords = list()

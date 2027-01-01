@@ -208,8 +208,9 @@ def sax_via_window(
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
     raises ``ValueError``. So does a boolean ``win_size`` (``win_size must be a positive
-    integer.``) or an integer ``win_size`` above the series length (its first dimension),
-    as in RRA and HOT-SAX; for every valid window an empty series raises the length error.
+    integer.``) or an integer ``win_size`` (NumPy integers and 0-d integer arrays included)
+    above the series length (its first dimension), as in RRA and HOT-SAX; for every valid
+    window an empty series raises the length error.
 
     # SAX-ENERGY
     >>> sax_via_window([[1, 2, 3], [4, 5, 6]], win_size=1, paa_size=3, sax_type='energy', nr_strategy=None)['abc']
@@ -275,15 +276,16 @@ def sax_via_window(
     # Breakpoints.
     cuts = cuts_for_asize(alphabet_size)
 
-    # Reject a boolean window (Python bool, NumPy bool or 0-d boolean array) and any integer
-    # window longer than the series (a 0-d integer array included, read with operator.index),
-    # with the messages of saxpy.discord._check_win_size. Both stand after the other argument
-    # checks so an input that raised in 2.5.0 for another argument keeps that error (except
-    # SAX-REPEAT and an over-length unsigned NumPy window); a non-integer win_size keeps its
-    # TypeError.
+    # A boolean window (Python bool, NumPy bool or 0-d boolean array) is an error; any other
+    # window becomes a Python int (operator.index; a non-integer raises its TypeError), so the
+    # arithmetic below is Python's for every NumPy integer type. The messages are those of
+    # saxpy.discord._check_win_size. The checks stand after the other argument checks, so an
+    # input that raised in 2.5.0 for another argument keeps that error (except SAX-REPEAT and
+    # an over-length unsigned NumPy window).
     if np.asarray(win_size).dtype == np.bool_:
         raise ValueError("win_size must be a positive integer.")
-    if operator.index(win_size) > series.shape[0]:
+    win_size = operator.index(win_size)
+    if win_size > series.shape[0]:
         raise ValueError("win_size cannot exceed the series length.")
 
     # Dictionary mapping SAX words to indices.

@@ -52,8 +52,9 @@ All notable changes to saxpy are documented here. This project adheres to
   unsigned NumPy window above the series length 2.5.0 raised another error, returned `{}` or
   wrong words, or did not return, depending on the NumPy version and arguments (for example,
   `np.uint64(40)` on 31 points with PAA 3 raised `TypeError` at NumPy 1.22.0 and a PAA segment
-  size error at 2.5.5). `cv_error` scores an over-length window 1.0 (see Results change) instead
-  of stopping DIRECT (#67).
+  size error at 2.5.5). A NumPy integer window within the series length no longer raises (see
+  Fixes). `cv_error` scores an over-length window 1.0 (see Results change) instead of stopping
+  DIRECT (#67).
 - **`sax_via_window` raises `ValueError: win_size must be a positive integer.`** for a boolean
   `win_size` (`True`, `False`, `np.True_`, `np.False_`, or a 0-d boolean array), the message RRA
   and HOT-SAX give; `series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`,
@@ -89,6 +90,14 @@ All notable changes to saxpy are documented here. This project adheres to
   later release. Use `saxpy.saxvsm.load_ucr_data`.
 
 ### Fixes
+- **A `win_size` of a NumPy integer type, or a 0-d integer array, gives the results of the
+  Python `int` of the same value** in `find_discords_brute_force`, `find_discords_hotsax`,
+  `find_discords_rra`, `sax_via_window` and the SAX-VSM functions that call it. Under NumPy 2.x
+  an unsigned window wrapped in a subtraction, and the three searches could return other discords
+  with only a `RuntimeWarning`; narrow types raised `OverflowError`. Under NumPy 1.x `np.uint64`
+  raised a `TypeError` about `numpy.float64`. `find_discords_rra` returned `end` and `length` as
+  NumPy scalars. The three searches refused a 0-d integer array (`win_size must be a positive
+  integer.`) (#82).
 - **`str_to_repair_grammar` and `str_to_sequitur_grammar` give R0 the interval `(0, 0)` for the
   empty string `""`,** where 2.5.0 gave `(0, 1)`. A non-empty string of tokens separated by single
   spaces, with no leading or trailing space, gives the grammar of 2.5.0 (#64, #69).
