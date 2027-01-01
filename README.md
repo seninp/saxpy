@@ -101,7 +101,7 @@ use `importlib.import_module("saxpy.znorm")`.
 | Grammar from a series | `from saxpy import series_to_grammar` |
 | RRA discords | `from saxpy import find_discords_rra` |
 | SAX-VSM classify | `from saxpy.saxvsm import load_ucr_data, train_tfidf, classify_series, classification_accuracy` |
-| SAX-VSM bags / TF\*IDF | `from saxpy.saxvsm import series_to_wordbag, manyseries_to_wordbag, bags_to_tfidf, cosine_distance, prepare_tfidf` |
+| SAX-VSM bags / TF\*IDF | `from saxpy.saxvsm import series_to_wordbag, manyseries_to_wordbag, bags_to_tfidf, cosine_distance, prepare_tfidf, check_bag, check_tfidf` |
 | DIRECT parameter search | `from saxpy.saxvsm_optimize import optimize_parameters, cv_error` |
 
 ## SAX in a nutshell
@@ -572,6 +572,13 @@ the class sums of the model on every call; for repeated calls, prepare the model
 (`ready = prepare_tfidf(tfidf)`) and pass `ready` in place of `tfidf`. The prepared object is for
 the SAX-VSM functions only (no indexing, no JSON; keep the `dict` for saving), and `prepare_tfidf`
 raises `ValueError` if the model cannot be prepared.
+
+In a bag or a model (`{"classes": [...], "vectors": {word: [one weight per class]}}`) a word is a
+non-empty ASCII `str`, and a count in a bag is a non-negative `int` (both built-in types). The
+SAX-VSM functions do not check this. Call `bag = check_bag(json.load(f))` and
+`tfidf = check_tfidf(json.load(f))` on bags and models that saxpy did not build: each returns its
+argument or raises `ValueError` naming the first bad word, or the first bad count when the words
+pass (`check_tfidf` checks only the words).
 
 ### SAX-VSM parameter search
 

@@ -92,8 +92,53 @@ def _term_frequency(count, tf_scheme):
     raise ValueError(f"unknown tf_scheme {tf_scheme!r}; expected 'log1p' or 'smart'")
 
 
+def _check_words(words, name):
+    if not (set(map(type, words)) <= {str} and "" not in words and all(map(str.isascii, words))):
+        bad = next(w for w in words if type(w) is not str or not w or not w.isascii())
+        raise ValueError(f"{name} words must be non-empty ASCII str, got {bad!r}")
+
+
+def check_bag(bag):
+    """Check ``bag`` and return it.
+
+    Raises ``ValueError`` unless every word of ``bag`` is a non-empty ASCII ``str`` and every
+    count a non-negative ``int``. Both are the built-in types: ``np.str_``, ``bool`` and
+    ``np.int64`` are refused. All words are checked before any count, so the error names the
+    first bad word, or the first bad count when the words pass.
+
+    The SAX-VSM functions do not check the bags they are given. A bag from
+    :func:`series_to_wordbag` or :func:`manyseries_to_wordbag` needs no check.
+    """
+    _check_words(bag, "bag")
+    counts = bag.values()
+    if not (set(map(type, counts)) <= {int} and min(counts, default=0) >= 0):
+        bad = next(c for c in counts if type(c) is not int or c < 0)
+        raise ValueError(f"bag counts must be non-negative int, got {bad!r}")
+    return bag
+
+
+def check_tfidf(tfidf):
+    """Check the words of the model ``tfidf`` and return ``tfidf``.
+
+    A TF*IDF model has the shape ``{"classes": [...], "vectors": {word: [one weight per
+    class]}}``. Only the words (the keys of ``tfidf["vectors"]``) are checked; classes and
+    weights are not. Raises ``ValueError`` (naming the first bad word) unless every word is a
+    non-empty ASCII ``str`` (the built-in type: ``np.str_`` is refused). Takes a model ``dict``
+    or a prepared model from :func:`prepare_tfidf`.
+
+    The SAX-VSM functions do not check the models they are given. A model that
+    :func:`bags_to_tfidf` built from checked bags needs no check.
+    """
+    vectors = tfidf._tfidf["vectors"] if isinstance(tfidf, _PreparedTfidf) else tfidf["vectors"]
+    _check_words(vectors, "tfidf")
+    return tfidf
+
+
 def bags_to_tfidf(bags_dict, tf_scheme="log1p"):
     """Compute TF*IDF weight vectors for a set of word bags.
+
+    The bags are not checked: a word must be a non-empty ASCII ``str`` and a count a
+    non-negative ``int``. :func:`check_bag` checks a bag.
 
     ``tf_scheme`` selects the term-frequency transform (``"log1p"`` =
     ``ln(1 + tf)``, the default across Java/R/Python since sax-vsm 2.0.0;
@@ -167,6 +212,8 @@ def tfidf_to_vector(tfidf, vector_label):
 def cosine_measure(weight_vec, test_bag):
     """VSM implementation.
 
+    The words and counts are not checked; :func:`check_bag` checks a bag.
+
     The sums run over the words of both vectors in sorted order, so the result does not
     depend on the string-hash seed of the process (``PYTHONHASHSEED``).
     """
@@ -196,7 +243,8 @@ def cosine_distance(tfidf, test_bag):
 
     A smaller value means a closer match, so :func:`class_for_bag` picks the
     class with the minimum value. The class sums of ``tfidf`` are computed on every call;
-    for repeated calls pass a model from :func:`prepare_tfidf`.
+    for repeated calls pass a model from :func:`prepare_tfidf`. The model and the bag are not
+    checked; see :func:`check_tfidf` and :func:`check_bag`.
     """
     if isinstance(tfidf, _PreparedTfidf):
         return _cosine_distances(tfidf._tfidf, tfidf._sums, test_bag)
@@ -219,7 +267,7 @@ def prepare_tfidf(tfidf):
     :func:`cosine_distance` and :func:`classify_series` compute the class sums from the whole
     model on every call. Given the prepared model in place of ``tfidf`` they do not, and
     return the same results; so do :func:`cosine_similarity`,
-    :func:`classification_accuracy` and :func:`tfidf_to_vector`.
+    :func:`classification_accuracy`, :func:`tfidf_to_vector` and :func:`check_tfidf`.
 
     The returned object is for the SAX-VSM functions only: it cannot be indexed or written as
     JSON (keep the ``dict`` for saving), and a later change to ``tfidf`` does not reach it.
@@ -515,7 +563,8 @@ def classify_series(
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
     raises ``ValueError``. The class sums of ``tfidf`` are computed on every call; for
-    repeated calls pass a model from :func:`prepare_tfidf`.
+    repeated calls pass a model from :func:`prepare_tfidf`. The model is not checked; see
+    :func:`check_tfidf`.
     """
     return _classify_series(
         series, tfidf, {}, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold
