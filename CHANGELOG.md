@@ -30,6 +30,17 @@ All notable changes to saxpy are documented here. This project adheres to
   and now stay distinct. Blank lines are skipped, commas separate fields and empty samples between
   commas become NaNs.
 
+### Added
+- **`series_to_grammar(series, win_size, paa_size=3, alphabet_size=3, nr_strategy="none",
+  znorm_threshold=0.01, grammar="repair")`**, exported from `saxpy` and `saxpy.rra`, infers a
+  RePair or Sequitur grammar from a 1-D time series. It fills the `spans` of each non-R0
+  `GrammarRule` with `(start, end)` pairs of Python `int`, one per entry of `intervals` (0-based,
+  `start` inclusive, `end` exclusive). Under numerosity reduction the spans follow the run-end
+  span rule of `find_discords_rra`. R0 has `spans == []`. `GrammarRule` gains the `spans` field,
+  which stays empty in the output of `str_to_repair_grammar` and `str_to_sequitur_grammar`.
+  `find_discords_rra` builds its grammar and spans with the same code; its results and
+  zero-coverage stretches (`rule_id == -1`) do not change.
+
 ### Now an error
 - **`str_to_repair_grammar` raises `ValueError` for a token reserved for rule names, and can break
   callers that pass such tokens:** a token that contains `R`, `$` or a backslash, or is an

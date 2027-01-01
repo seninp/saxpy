@@ -33,6 +33,7 @@ _EXPORTS = {
     "paa": ("saxpy.paa", "paa"),
     "sax_by_chunking": ("saxpy.sax", "sax_by_chunking"),
     "sax_via_window": ("saxpy.sax", "sax_via_window"),
+    "series_to_grammar": ("saxpy.rra", "series_to_grammar"),
     "series_to_wordbag": ("saxpy.saxvsm", "series_to_wordbag"),
     "str_to_repair_grammar": ("saxpy.repair", "str_to_repair_grammar"),
     "str_to_sequitur_grammar": ("saxpy.sequitur", "str_to_sequitur_grammar"),

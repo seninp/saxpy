@@ -14,8 +14,9 @@ Rare, low-coverage subsequences are the anomaly candidates, and RRA orders the
 nearest-neighbour search by coverage (rare first) -- the grammar analogue of
 HOT-SAX's word-rarity ordering, over far fewer candidates.
 
-The entry point is :func:`find_discords_rra`. It is the variable-length
-counterpart to :func:`saxpy.hotsax.find_discords_hotsax`.
+The entry points are :func:`find_discords_rra` (the variable-length counterpart to
+:func:`saxpy.hotsax.find_discords_hotsax`) and :func:`series_to_grammar` (the
+underlying grammar and time-series spans without the discord search).
 """
 
 import random
@@ -343,9 +344,7 @@ def _shuffle(x, rng):
 
 def _find_best_rra_discord(
     series,
-    win_size,
     grammar,
-    indexes,
     intervals,
     global_visited,
     rng,
@@ -391,13 +390,7 @@ def _find_best_rra_discord(
         c_znorm = _span_znorm(series, c.start, c.end, c_len, znorm_threshold, cache)
 
         # Search same-rule occurrences first (likely close), early-abandoning.
-        for occ_start, occ_end in grammar[c.rule_id].intervals:
-            if c.rule_id == -1:
-                # zero-coverage runs are stored as series positions, not token indexes
-                start, end = occ_start, occ_end
-            else:
-                start = indexes[occ_start]
-                end = _run_end(indexes, occ_end, len(series), win_size)
+        for start, end in grammar[c.rule_id].spans:
             if mark_start <= start < mark_end or (start, end) in compared:
                 continue
             compared.add((start, end))
@@ -456,6 +449,109 @@ def _find_best_rra_discord(
         nn_distance=best_distance,
     )
     return discord, distance_calls
+
+
+def _series_to_grammar(
+    series, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold, grammar
+):
+    """Build the SAX grammar of an imputed float ``series`` with validated ``win_size``,
+    populate each non-R0 rule's ``spans``, and return the grammar rules."""
+    # SAX words per window. Pass nr_strategy through explicitly -- sax_via_window
+    # defaults to 'exact', which would collapse equal-word runs and break the
+    # position->word string composition below.
+    sax_map = sax_via_window(
+        series,
+        win_size,
+        paa_size,
+        alphabet_size=alphabet_size,
+        nr_strategy=nr_strategy,
+        znorm_threshold=znorm_threshold,
+    )
+    if not (isinstance(grammar, str) and grammar in ("repair", "sequitur")):
+        raise ValueError(f"grammar must be one of 'repair', 'sequitur', got {grammar!r}")
+
+    # Invert word->[positions] to position->word, then order by position.
+    position_to_word = {}
+    for word, positions in sax_map.items():
+        for p in positions:
+            position_to_word[p] = word
+    indexes = sorted(position_to_word)
+
+    sax_str = " ".join(position_to_word[p] for p in indexes)
+
+    infer = str_to_sequitur_grammar if grammar == "sequitur" else str_to_repair_grammar
+    grammar_rules = infer(sax_str)
+
+    n = len(series)
+    for rid, rule in grammar_rules.items():
+        if rid == 0:
+            continue
+        rule.spans = [
+            (indexes[t_start], _run_end(indexes, t_end, n, win_size))
+            for t_start, t_end in rule.intervals
+        ]
+    return grammar_rules
+
+
+def series_to_grammar(
+    series,
+    win_size,
+    paa_size=3,
+    alphabet_size=3,
+    nr_strategy="none",
+    znorm_threshold=0.01,
+    grammar="repair",
+):
+    """Infer a RePair or Sequitur grammar from a 1-D time series, with series spans.
+
+    Discretizes ``series`` with :func:`saxpy.sax.sax_via_window`, orders the resulting
+    SAX words in time, infers a grammar with :func:`saxpy.repair.str_to_repair_grammar`
+    or :func:`saxpy.sequitur.str_to_sequitur_grammar`, and maps each rule's token
+    intervals back to time-series spans using the same rule :func:`find_discords_rra`
+    uses.
+
+    Args:
+        series: the 1-D input time series.
+        win_size: the sliding window size for the SAX step: an integer from 1 to
+            the series length (NumPy integers and 0-d integer arrays included,
+            booleans not).
+        paa_size: the PAA size.
+        alphabet_size: the SAX alphabet size.
+        nr_strategy: numerosity-reduction strategy (``"none"``, ``"exact"``,
+            ``"mindist"`` or ``None``); ``"none"`` (the default, matching
+            :func:`find_discords_rra`) keeps every window.
+        znorm_threshold: the z-normalization threshold: a window whose standard
+            deviation is below it becomes zeros. Must be finite and > 0; 0, a
+            negative value, NaN or ``inf`` raises ``ValueError``.
+        grammar: the grammar to infer: ``"repair"`` (the default,
+            :func:`saxpy.repair.str_to_repair_grammar`) or ``"sequitur"``
+            (:func:`saxpy.sequitur.str_to_sequitur_grammar`), in lower case. Any
+            other value raises ``ValueError``.
+
+    Returns:
+        The ``dict`` mapping ``rule_id -> GrammarRule`` that
+        :func:`saxpy.repair.str_to_repair_grammar` or
+        :func:`saxpy.sequitur.str_to_sequitur_grammar` returns for the series' SAX
+        string, including rule 0 (R0). Each rule other than R0 also carries ``spans``:
+        a list of ``(start, end)`` pairs of Python ``int``, one per entry of
+        ``intervals`` and in the same order. ``start`` is the 0-based index of the first
+        point, and ``end`` is exclusive. Under ``"exact"`` and ``"mindist"`` numerosity
+        reduction, ``end`` is the end of the last window in the last token's run, as in
+        :func:`find_discords_rra`. R0 has no spans (``[]``). ``intervals`` and
+        ``spans`` record occurrences in the grammar's parse, not necessarily every
+        literal match of ``expanded_rule_string``. Zero-coverage stretches
+        (``rule_id == -1``) belong to :func:`find_discords_rra` and are not included.
+
+    The arguments are checked in the order :func:`find_discords_rra` checks them:
+    ``znorm_threshold``, then the series is imputed, ``win_size``, the SAX arguments
+    when the words are built, and ``grammar``.
+    """
+    _check_znorm_threshold(znorm_threshold)
+    series = np.asarray(_impute(series), dtype=float)
+    win_size = _check_win_size(win_size, len(series))
+    return _series_to_grammar(
+        series, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold, grammar
+    )
 
 
 @dataclass
@@ -556,42 +652,18 @@ def find_discords_rra(
     if span_cache_mb is not None and not span_cache_mb >= 0:  # NaN too
         raise ValueError("span_cache_mb must be >= 0 or None.")
 
-    # SAX words per window. Pass nr_strategy through explicitly -- sax_via_window
-    # defaults to 'exact', which would collapse equal-word runs and break the
-    # position->word string composition below.
-    sax_map = sax_via_window(
-        series,
-        win_size,
-        paa_size,
-        alphabet_size=alphabet_size,
-        nr_strategy=nr_strategy,
-        znorm_threshold=znorm_threshold,
+    grammar_rules = _series_to_grammar(
+        series, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold, grammar
     )
-    if not (isinstance(grammar, str) and grammar in ("repair", "sequitur")):
-        raise ValueError(f"grammar must be one of 'repair', 'sequitur', got {grammar!r}")
 
-    # Invert word->[positions] to position->word, then order by position.
-    position_to_word = {}
-    for word, positions in sax_map.items():
-        for p in positions:
-            position_to_word[p] = word
-    indexes = sorted(position_to_word)
-
-    sax_str = " ".join(position_to_word[p] for p in indexes)
-
-    infer = str_to_sequitur_grammar if grammar == "sequitur" else str_to_repair_grammar
-    grammar_rules = infer(sax_str)
-
-    # Map each grammar rule's token intervals to time-series intervals, and
-    # accumulate a per-point coverage curve.
+    # Accumulate a per-point coverage curve and build the search intervals from the
+    # grammar's spans.
     intervals = []
     coverage = np.zeros(len(series), dtype=int)
     for rid, rule in grammar_rules.items():
         if rid == 0:
             continue  # skip R0
-        for t_start, t_end in rule.intervals:
-            start = indexes[t_start]
-            end = _run_end(indexes, t_end, len(series), win_size)
+        for start, end in rule.spans:
             coverage[start:end] += 1
             intervals.append(_Interval(rule_id=rid, start=start, end=end))
 
@@ -626,13 +698,13 @@ def find_discords_rra(
         elif coverage[i] > 0 and in_interval:
             if i - start >= (min_uncovered if start > 0 else min_at_end):
                 intervals.append(_Interval(rule_id=-1, start=start, end=i))
-                zero_rule.intervals.append((start, i))
+                zero_rule.spans.append((start, i))
             in_interval = False
     # a run that reaches the last point is closed here (GrammarViz getZeroIntervals)
     if in_interval and len(coverage) - start >= min_at_end:
         intervals.append(_Interval(rule_id=-1, start=start, end=len(coverage)))
-        zero_rule.intervals.append((start, len(coverage)))
-    if zero_rule.intervals:
+        zero_rule.spans.append((start, len(coverage)))
+    if zero_rule.spans:
         grammar_rules[-1] = zero_rule
 
     if not intervals:
@@ -663,7 +735,7 @@ def find_discords_rra(
             lo, hi = start_range[length]
             iv.candidate = lo < max(0, iv.start - length) or hi >= iv.end
 
-    rule_frequency = {rid: len(rule.intervals) for rid, rule in grammar_rules.items()}
+    rule_frequency = {rid: len(rule.spans) for rid, rule in grammar_rules.items()}
     intervals.sort(key=lambda iv: rule_frequency.get(iv.rule_id, 0))
 
     rng = _python_rng(random_state)
@@ -680,9 +752,7 @@ def find_discords_rra(
     while len(discords) < num_discords:
         d, _ = _find_best_rra_discord(
             series,
-            win_size,
             grammar_rules,
-            indexes,
             intervals,
             global_visited,
             rng,
