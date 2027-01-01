@@ -62,6 +62,9 @@ All notable changes to saxpy are documented here. This project adheres to
   bad count when the words pass. The SAX-VSM functions do not check this; jmotif-R has
   `check_tfidf()` for the same purpose. On a bag of 100,000 words `check_bag` takes 3.76 ms, and
   on a model of 100,000 words `check_tfidf` takes 1.91 ms.
+- **`class_for_bag(distance_dict)` is exported from `saxpy`.** It was only in `saxpy.saxvsm`. It
+  returns the label with the smallest distance (the first in the mapping's order on ties) and
+  raises `ValueError` on an empty mapping.
 
 ### Now an error
 - **`str_to_repair_grammar` raises `ValueError` for a token reserved for rule names, and can break
