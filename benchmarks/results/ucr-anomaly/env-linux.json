@@ -1,5 +1,5 @@
 {
-  "results-rzking.jsonl": {
+  "results-linux.jsonl": {
     "date": "2026-12-15",
     "cpu": "AMD Ryzen 9 5950X 16-Core Processor",
     "python": "3.12.13",
@@ -15,7 +15,7 @@
       "NUMBA_NUM_THREADS": "1"
     }
   },
-  "results_rivals-rzking.jsonl": {
+  "results_rivals-linux.jsonl": {
     "date": "2026-12-15",
     "cpu": "AMD Ryzen 9 5950X 16-Core Processor",
     "python": "3.12.13",
