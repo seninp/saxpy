@@ -27,7 +27,7 @@ motif (recurrent pattern) counterpart to HOT-SAX, and does not plan to; use jmot
 
 **The jMotif SAX stack:** [jmotif-sax](https://github.com/jMotif/SAX) (Java: SAX, HOT-SAX, EMMA) · [jmotif-gi](https://github.com/jMotif/GI) (Java: Sequitur, RePair) · [sax-vsm](https://github.com/jMotif/sax-vsm_classic) (Java: SAX-VSM) · [GrammarViz](https://github.com/GrammarViz2/grammarviz2_src) (Java: GUI, RRA) · [jmotif-R](https://github.com/jMotif/jmotif-R) (R) · **saxpy** (Python) · [jmotif-conformance](https://github.com/jMotif/jmotif-conformance) (shared tests)
 
-**Contents:** [Install](#install) · [Quick start](#quick-start) · [SAX in a nutshell](#sax-in-a-nutshell) · [Usage](#usage) · [Cross-implementation alignment](#cross-implementation-alignment) · [Performance](#performance) ([other Python libraries](#comparison-with-other-python-libraries), [UCR anomaly archive](#discord-discovery-on-the-ucr-anomaly-archive)) · [Development](#development) ([latest release](#latest-release)) · [References](#references) · [Citing this work](#citing-this-work)
+**Contents:** [Install](#install) · [Quick start](#quick-start) · [Two kinds of use](#two-kinds-of-use) · [SAX in a nutshell](#sax-in-a-nutshell) · [Series in, answer out](#series-in-answer-out) · [Building blocks](#building-blocks) · [Cross-implementation alignment](#cross-implementation-alignment) · [Performance](#performance) ([other Python libraries](#comparison-with-other-python-libraries), [UCR anomaly archive](#discord-discovery-on-the-ucr-anomaly-archive)) · [Development](#development) ([latest release](#latest-release)) · [References](#references) · [Citing this work](#citing-this-work)
 
 <!-- `ruff format` rewrites fenced Python blocks in Markdown; the next line keeps the examples as written. -->
 <!-- fmt: off -->
@@ -84,7 +84,7 @@ print("RRA spans:", len(rra))           # 1
 ### Imports
 
 Every function in the table is also re-exported from the top-level package (`from saxpy import …`);
-the examples under [Usage](#usage) mostly import from the submodules. `saxpy.znorm` and `saxpy.paa`
+the examples below mostly import from the submodules. `saxpy.znorm` and `saxpy.paa`
 are the functions, not the modules of the same name, even after a submodule import. To get a module,
 use `importlib.import_module("saxpy.znorm")`.
 
@@ -104,6 +104,74 @@ use `importlib.import_module("saxpy.znorm")`.
 | SAX-VSM bags / TF\*IDF | `from saxpy.saxvsm import series_to_wordbag, manyseries_to_wordbag, bags_to_tfidf, cosine_distance, prepare_tfidf, check_bag, check_tfidf` |
 | DIRECT parameter search | `from saxpy.saxvsm_optimize import optimize_parameters, cv_error` |
 
+## Two kinds of use
+
+**Series in, answer out.** You give a time series and the parameters. saxpy builds the words,
+bags, model or grammar in between and returns the result. The functions of the first group of the
+table, apart from `load_ucr_data` and `ecg0606_path`, fill in NaN and reject `inf`, as
+[Missing and invalid values](#missing-and-invalid-values) describes, and raise `ValueError` on a
+bad scalar argument, such as `znorm_threshold=0` or `grammar="RePair"`. A model that
+`train_tfidf` built needs no check.
+
+**Building blocks with your own objects.** You bring a bag, a model or a token string that you
+made or read from a file, and call the lower-level functions. These do not check the bags and
+models they get. Check an object from outside once, when it arrives: `check_bag` for a bag,
+`check_tfidf` for a model (see [Your own bags and models](#your-own-bags-and-models)). The two
+grammar functions check their token string themselves.
+
+The In column of the series-in rows leaves out the window, PAA and alphabet sizes, which most of
+them take.
+
+| Function | In | Out |
+|---|---|---|
+| **Series in, answer out** | | |
+| `find_discords_hotsax`, `find_discords_brute_force` | series | `[(position, distance), ...]` |
+| `find_discords_rra` | series | list of `RRADiscord` |
+| `series_to_grammar` | series | `{rule_id: GrammarRule}`, each rule with `spans` (`end` excluded) |
+| `sax_via_window` | series | `{word: [start positions]}` |
+| `sax_by_chunking` | series | one SAX string |
+| `series_to_wordbag` | series | bag `{word: count}` |
+| `manyseries_to_wordbag` | several series | one bag for all of them |
+| `train_tfidf` | `{label: [series, ...]}` | model |
+| `classify_series` | one series, model | label, or `None` if every class ties |
+| `classify_manyseries` | list of series or 2-D array, model | list of labels |
+| `classification_accuracy` | `{label: [series, ...]}`, model | fraction classified correctly |
+| `optimize_parameters` | training series, labels | best window, PAA and alphabet sizes, and more |
+| `cv_error` | training series, labels, (window, PAA, alphabet) | cross-validation error |
+| `interpolate_nan` | series | float array with NaN filled in |
+| `load_ucr_data`, `ecg0606_path` | path of a UCR file; nothing | `{label: [series, ...]}`; path of the ECG sample |
+| **Building blocks** | | |
+| `check_bag`, `check_tfidf` | bag; model | the argument, or `ValueError` |
+| `prepare_tfidf` | model | prepared model, for repeated calls |
+| `bags_to_tfidf` | `{label: bag}` | model |
+| `cosine_distance` (deprecated name: `cosine_similarity`) | model, bag | `{label: distance}` |
+| `str_to_repair_grammar`, `str_to_sequitur_grammar` | token string | `{rule_id: GrammarRule}` |
+| `znorm`, `paa` | values | z-normalized values; segment means |
+| `ts_to_string`, `cuts_for_asize` | values, breakpoints; alphabet size | letters; breakpoints |
+
+saxpy also exports `GrammarRule` (`RepairRule` is an earlier name), `RRADiscord` and
+`DISCORD_TOLERANCE`.
+
+```text
+series --> find_discords_hotsax ------+--> [(position, distance), ...]
+series --> find_discords_brute_force -+
+series --> find_discords_rra ----------> [RRADiscord, ...]
+
+series --> series_to_grammar --> {rule_id: rule}, rule.spans = [(start, end)]
+
+{label: [series]} --> train_tfidf(...) --> model
+     +-------------------------------------+
+     +--> classify_series(series, model, ...) -------> label or None
+     +--> classify_manyseries(rows, model, ...) -----> [label or None, ...]
+     +--> classification_accuracy(test, model, ...) -> fraction correct
+
+bag ----> check_bag ----> bags_to_tfidf({label: bag, ...}) --> model
+model --> check_tfidf --> [prepare_tfidf] --> classify_series(...)
+"tok tok" --> str_to_repair_grammar / str_to_sequitur_grammar --> rules
+
+[ ]: a step you may leave out
+```
+
 ## SAX in a nutshell
 
 SAX transforms a sequence of rational numbers (a time series) into a sequence of letters (a
@@ -116,79 +184,7 @@ More about SAX:
 [Eamonn Keogh's SAX page](https://www.cs.ucr.edu/~eamonn/SAX.htm), and the
 [SAX-VSM site's SAX page](https://jmotif.github.io/sax-vsm_site/algorithm/sax/).
 
-## Usage
-
-### SAX conversion
-
-Converting a time series of any length to SAX starts with the alphabet cuts. `cuts_for_asize`
-returns the cuts for a normal alphabet, here of size 3:
-
-```python
-from saxpy.alphabet import cuts_for_asize
-cuts_for_asize(3)
-```
-
-The leading `-inf` is the lower sentinel, so the array has `alphabet_size` entries:
-
-```text
-array([      -inf, -0.4307273,  0.4307273])
-```
-
-`ts_to_string` converts a z-normalized series to letters:
-
-```python
-import numpy as np
-from saxpy.alphabet import cuts_for_asize
-from saxpy.znorm import znorm
-from saxpy.sax import ts_to_string
-
-ts_to_string(znorm(np.array([-2, 0, 2, 0, -1])), cuts_for_asize(3))
-```
-
-which produces:
-
-```text
-'abcba'
-```
-
-### PAA
-
-PAA (Piecewise Aggregate Approximation) is usually applied before SAX to reduce dimensionality
-further. PAA splits the series into equal-sized segments and averages each one, so the example
-above shrinks from five points to three letters:
-
-```python
-import numpy as np
-from saxpy.znorm import znorm
-from saxpy.paa import paa
-from saxpy.sax import ts_to_string
-from saxpy.alphabet import cuts_for_asize
-
-dat = np.array([-2, 0, 2, 0, -1])
-dat_paa_3 = paa(znorm(dat), 3)
-
-ts_to_string(dat_paa_3, cuts_for_asize(3))
-```
-
-which produces:
-
-```text
-'acb'
-```
-
-`sax_by_chunking(series, paa_size, alphabet_size=3, znorm_threshold=0.01)` z-normalizes,
-PAA-reduces, and discretizes in one call:
-
-```python
-import numpy as np
-from saxpy.sax import sax_by_chunking
-
-sax_by_chunking(np.array([-2., 0, 2, 0, -1, 1, 3, 1, 0]), paa_size=3, alphabet_size=3)
-# 'bbc'
-```
-
-A window whose standard deviation is below `znorm_threshold` becomes zeros, so it gets the middle
-letter (for an even alphabet, the letter above 0).
+## Series in, answer out
 
 ### Sliding window
 
@@ -355,77 +351,6 @@ remaining nearest-neighbour distance is below `saxpy.DISCORD_TOLERANCE` (1e-9): 
 window then has a repeat, exact or within rounding error. They can therefore return fewer discords
 than asked for, or none, and log one INFO line through `logging` when they stop there.
 
-### RePair grammars
-
-`str_to_repair_grammar` infers a RePair grammar from a space-delimited string of SAX words (or
-other tokens) and returns a dict mapping `rule_id` to a `GrammarRule` (`RepairRule` is an earlier
-name of the same class). Rule 0 (R0) is the compressed top-level string; the `rule_string` of any
-other rule is the digram it replaces:
-
-```python
-from saxpy.repair import str_to_repair_grammar
-
-g = str_to_repair_grammar("abc abc cba cba bac xxx abc abc cba cba bac")
-g[0].rule_string           # 'R4 xxx R4'
-g[4].rule_string           # 'R3 bac'
-g[4].expanded_rule_string  # 'abc abc cba cba bac'
-```
-
-RePair is lossless: expanding R0 reproduces the input, and R0 has no repeated digram. The algorithm
-repeatedly replaces the most frequent digram with a new rule, taking its occurrences left to right:
-`a a a` becomes `R1 a`. When several digrams tie for the highest frequency, saxpy replaces first the
-one that occurs first in the string. jmotif-gi 2.2.0 and jmotif-R 1.4.0 break ties the same way.
-jmotif-gi 2.1.1, and jmotif-R 1.3.3 and earlier, break ties in hash-table order, so on tie-heavy
-inputs they can produce different rule ids and rule counts from the same SAX string; with those
-releases, treat `rule_id` as local to one implementation. jmotif-gi 2.1.1 also substitutes left to
-right, and on inputs without ties its grammars equal saxpy's.
-
-As jmotif-gi does, the function raises `ValueError` for a token that contains `R`, `$` or a
-backslash, or is an integer of 100000 or more: RePair would read `R1` as the name of rule R1. A
-SAX word is never such a token.
-
-Use one space between tokens. A leading, trailing or repeated space raises `ValueError` before
-the token check. The message gives the character position from 0, pointing to the second
-space of a pair. Tabs and newlines stay in their token. The empty string gives only R0.
-
-### Sequitur grammars
-
-`str_to_sequitur_grammar` infers a Sequitur grammar [11] from the same kind of string and returns
-it in the same form, a dict mapping `rule_id` to a `GrammarRule`:
-
-```python
-from saxpy.sequitur import str_to_sequitur_grammar
-
-g = str_to_sequitur_grammar("a b c d b c a b c d b c")
-g[0].rule_string           # 'R1 R1'
-g[1].rule_string           # 'a R2 d R2'
-g[1].expanded_rule_string  # 'a b c d b c'
-g[1].occurrences           # [0, 6]
-g[1].intervals             # [(0, 5), (6, 11)]
-g[2].rule_string           # 'b c'
-g[2].occurrences           # [1, 4, 7, 10]
-```
-
-Sequitur reads the tokens once, left to right. When the last two symbols have occurred before as a
-digram, the name of one rule replaces both occurrences, and a rule that is then named only once is
-put back in place of its name, so a right-hand side can hold more than two symbols. The function is
-a port of jmotif-gi's Sequitur and gives the grammar of jmotif-gi 2.2.0 for the same tokens: the
-same rules, rule numbers and occurrences. Rules are numbered in the order in which R0, then R1, and
-so on, first name them, so a rule can name a rule with a higher number; RePair numbers rules in the
-order it creates them. `occurrences` holds every copy of a rule in the parse of the input: R2 above
-is named twice in R1, which occurs twice, so it has four. R0 is reported as RePair's R0.
-
-Sequitur as published keeps two properties: no digram occurs twice in the grammar, and every rule is
-named at least twice. jmotif-gi's Sequitur guarantees neither (GI#56), and this port follows it.
-jmotif-gi does not index the digram formed where a rule's body is put back in place of its name. In
-a run `x x x` it indexes one of the two overlapping pairs, and when that pair is replaced it does
-not index the other. For `a b a a b a b a` the grammar is R0 → `R1 R1 b a`, R1 → `a b a`, with the
-digram `b a` in both rules. In the grammars of five SAX strings of ecg0606, 5 to 12 digrams occur
-twice; of 4,000 random strings, 462 have such a digram and 8 a rule named once. Every grammar
-expands to its input.
-
-It checks spaces and reserved tokens in the same order as `str_to_repair_grammar`.
-
 ### Grammar from a time series
 
 `str_to_repair_grammar` and `str_to_sequitur_grammar` take a space-separated token string, while
@@ -580,18 +505,8 @@ labels = classify_manyseries(rows[:, 1:], tfidf, 60, 8, 6, "exact", 0.01)
 `ln(1 + tf)`) or `"smart"` (`1 + ln(tf)`);
 [Cross-implementation alignment](#cross-implementation-alignment) explains the default.
 `classify_series(series, tfidf, win_size, paa_size, ...)` classifies a single series and returns the
-predicted label, or `None` when every class ties. `classify_series` and `cosine_distance` compute
-the class sums of the model on every call; for repeated calls, prepare the model once
-(`ready = prepare_tfidf(tfidf)`) and pass `ready` in place of `tfidf`. The prepared object is for
-the SAX-VSM functions only (no indexing, no JSON; keep the `dict` for saving), and `prepare_tfidf`
-raises `ValueError` if the model cannot be prepared.
-
-In a bag or a model (`{"classes": [...], "vectors": {word: [one weight per class]}}`) a word is a
-non-empty ASCII `str`, and a count in a bag is a non-negative `int` (both built-in types). The
-SAX-VSM functions do not check this. Call `bag = check_bag(json.load(f))` and
-`tfidf = check_tfidf(json.load(f))` on bags and models that saxpy did not build: each returns its
-argument or raises `ValueError` naming the first bad word, or the first bad count when the words
-pass (`check_tfidf` checks only the words).
+predicted label, or `None` when every class ties. For a bag or a model that saxpy did not build, see
+[Your own bags and models](#your-own-bags-and-models).
 
 ### SAX-VSM parameter search
 
@@ -619,6 +534,195 @@ With its defaults `optimize_parameters` is deterministic. Leave-one-out CV, the 
 every evaluation uses the same folds; pass `random_state=None` for new unseeded folds on each
 evaluation. `cv_error(train_data, train_labels, params, ...)` scores a single parameter point.
 saxpy, jmotif-R and sax-vsm can choose different parameters for the same data.
+
+## Building blocks
+
+### SAX conversion
+
+Converting a time series of any length to SAX starts with the alphabet cuts. `cuts_for_asize`
+returns the cuts for a normal alphabet, here of size 3:
+
+```python
+from saxpy.alphabet import cuts_for_asize
+cuts_for_asize(3)
+```
+
+The leading `-inf` is the lower sentinel, so the array has `alphabet_size` entries:
+
+```text
+array([      -inf, -0.4307273,  0.4307273])
+```
+
+`ts_to_string` converts a z-normalized series to letters:
+
+```python
+import numpy as np
+from saxpy.alphabet import cuts_for_asize
+from saxpy.znorm import znorm
+from saxpy.sax import ts_to_string
+
+ts_to_string(znorm(np.array([-2, 0, 2, 0, -1])), cuts_for_asize(3))
+```
+
+which produces:
+
+```text
+'abcba'
+```
+
+### PAA
+
+PAA (Piecewise Aggregate Approximation) is usually applied before SAX to reduce dimensionality
+further. PAA splits the series into equal-sized segments and averages each one, so the example
+above shrinks from five points to three letters:
+
+```python
+import numpy as np
+from saxpy.znorm import znorm
+from saxpy.paa import paa
+from saxpy.sax import ts_to_string
+from saxpy.alphabet import cuts_for_asize
+
+dat = np.array([-2, 0, 2, 0, -1])
+dat_paa_3 = paa(znorm(dat), 3)
+
+ts_to_string(dat_paa_3, cuts_for_asize(3))
+```
+
+which produces:
+
+```text
+'acb'
+```
+
+`sax_by_chunking(series, paa_size, alphabet_size=3, znorm_threshold=0.01)` z-normalizes,
+PAA-reduces, and discretizes in one call:
+
+```python
+import numpy as np
+from saxpy.sax import sax_by_chunking
+
+sax_by_chunking(np.array([-2., 0, 2, 0, -1, 1, 3, 1, 0]), paa_size=3, alphabet_size=3)
+# 'bbc'
+```
+
+A window whose standard deviation is below `znorm_threshold` becomes zeros, so it gets the middle
+letter (for an even alphabet, the letter above 0).
+
+### RePair grammars
+
+`str_to_repair_grammar` infers a RePair grammar from a space-delimited string of SAX words (or
+other tokens) and returns a dict mapping `rule_id` to a `GrammarRule` (`RepairRule` is an earlier
+name of the same class). Rule 0 (R0) is the compressed top-level string; the `rule_string` of any
+other rule is the digram it replaces:
+
+```python
+from saxpy.repair import str_to_repair_grammar
+
+g = str_to_repair_grammar("abc abc cba cba bac xxx abc abc cba cba bac")
+g[0].rule_string           # 'R4 xxx R4'
+g[4].rule_string           # 'R3 bac'
+g[4].expanded_rule_string  # 'abc abc cba cba bac'
+```
+
+RePair is lossless: expanding R0 reproduces the input, and R0 has no repeated digram. The algorithm
+repeatedly replaces the most frequent digram with a new rule, taking its occurrences left to right:
+`a a a` becomes `R1 a`. When several digrams tie for the highest frequency, saxpy replaces first the
+one that occurs first in the string. jmotif-gi 2.2.0 and jmotif-R 1.4.0 break ties the same way.
+jmotif-gi 2.1.1, and jmotif-R 1.3.3 and earlier, break ties in hash-table order, so on tie-heavy
+inputs they can produce different rule ids and rule counts from the same SAX string; with those
+releases, treat `rule_id` as local to one implementation. jmotif-gi 2.1.1 also substitutes left to
+right, and on inputs without ties its grammars equal saxpy's.
+
+As jmotif-gi does, the function raises `ValueError` for a token that contains `R`, `$` or a
+backslash, or is an integer of 100000 or more: RePair would read `R1` as the name of rule R1. A
+SAX word is never such a token.
+
+Use one space between tokens. A leading, trailing or repeated space raises `ValueError` before
+the token check. The message gives the character position from 0, pointing to the second
+space of a pair. Tabs and newlines stay in their token. The empty string gives only R0.
+
+### Sequitur grammars
+
+`str_to_sequitur_grammar` infers a Sequitur grammar [11] from the same kind of string and returns
+it in the same form, a dict mapping `rule_id` to a `GrammarRule`:
+
+```python
+from saxpy.sequitur import str_to_sequitur_grammar
+
+g = str_to_sequitur_grammar("a b c d b c a b c d b c")
+g[0].rule_string           # 'R1 R1'
+g[1].rule_string           # 'a R2 d R2'
+g[1].expanded_rule_string  # 'a b c d b c'
+g[1].occurrences           # [0, 6]
+g[1].intervals             # [(0, 5), (6, 11)]
+g[2].rule_string           # 'b c'
+g[2].occurrences           # [1, 4, 7, 10]
+```
+
+Sequitur reads the tokens once, left to right. When the last two symbols have occurred before as a
+digram, the name of one rule replaces both occurrences, and a rule that is then named only once is
+put back in place of its name, so a right-hand side can hold more than two symbols. The function is
+a port of jmotif-gi's Sequitur and gives the grammar of jmotif-gi 2.2.0 for the same tokens: the
+same rules, rule numbers and occurrences. Rules are numbered in the order in which R0, then R1, and
+so on, first name them, so a rule can name a rule with a higher number; RePair numbers rules in the
+order it creates them. `occurrences` holds every copy of a rule in the parse of the input: R2 above
+is named twice in R1, which occurs twice, so it has four. R0 is reported as RePair's R0.
+
+Sequitur as published keeps two properties: no digram occurs twice in the grammar, and every rule is
+named at least twice. jmotif-gi's Sequitur guarantees neither (GI#56), and this port follows it.
+jmotif-gi does not index the digram formed where a rule's body is put back in place of its name. In
+a run `x x x` it indexes one of the two overlapping pairs, and when that pair is replaced it does
+not index the other. For `a b a a b a b a` the grammar is R0 → `R1 R1 b a`, R1 → `a b a`, with the
+digram `b a` in both rules. In the grammars of five SAX strings of ecg0606, 5 to 12 digrams occur
+twice; of 4,000 random strings, 462 have such a digram and 8 a rule named once. Every grammar
+expands to its input.
+
+It checks spaces and reserved tokens in the same order as `str_to_repair_grammar`.
+
+### Your own bags and models
+
+A bag is `{word: count}` and a model `{"classes": [...], "vectors": {word: [one weight per
+class]}}`. A word is a non-empty ASCII `str`, and a count in a bag a non-negative `int`, both of
+the built-in types. `check_bag(bag)` and `check_tfidf(tfidf)` return their argument or raise
+`ValueError` naming the first bad word, or the first bad count when the words pass; `check_tfidf`
+checks only the words. `classify_series` and `cosine_distance` compute the class sums of the model
+on every call; for repeated calls, prepare the model once (`ready = prepare_tfidf(tfidf)`) and
+pass `ready` in place of `tfidf`. The prepared object is for the SAX-VSM functions only (no
+indexing, no JSON; keep the `dict` for saving), and `prepare_tfidf` raises `ValueError` if the
+model cannot be prepared.
+
+A model saved as JSON and read back (run from the clone's root directory):
+
+```python
+import json
+import numpy as np
+from saxpy import (load_ucr_data, train_tfidf, classify_manyseries, bags_to_tfidf,
+                   check_bag, check_tfidf, prepare_tfidf)
+
+train = load_ucr_data("resources/data/cbf/CBF_TRAIN")
+tfidf = train_tfidf(train, win_size=60, paa_size=8, alphabet_size=6,
+                    nr_strategy="exact", znorm_threshold=0.01)
+with open("cbf-model.json", "w") as f:
+    json.dump(tfidf, f)
+
+with open("cbf-model.json") as f:
+    model = prepare_tfidf(check_tfidf(json.load(f)))
+rows = np.loadtxt("resources/data/cbf/CBF_TEST")
+labels = classify_manyseries(rows[:, 1:], model, 60, 8, 6, "exact", 0.01)
+print(labels[:5])  # ['2', '2', '1', '2', '2']
+print(sum(label == str(int(y)) for label, y in zip(labels, rows[:, 0])))  # 900
+```
+
+`bags_to_tfidf` takes a bad bag without an error; `check_bag` names the first bad word:
+
+```python
+bad = {"abc": 2.5, "é": 1}
+sorted(bags_to_tfidf({"1": bad, "2": {"cd": 1}})["vectors"])
+# ['abc', 'cd', 'é']
+check_bag(bad)
+# ValueError: bag words must be non-empty ASCII str, got 'é'
+```
 
 ## Cross-implementation alignment
 
