@@ -45,6 +45,13 @@ All notable changes to saxpy are documented here. This project adheres to
   which stays empty in the output of `str_to_repair_grammar` and `str_to_sequitur_grammar`.
   `find_discords_rra` builds its grammar and spans with the same code; its results and
   zero-coverage stretches (`rule_id == -1`) do not change.
+- **`classify_manyseries(series_list, tfidf, win_size, paa_size, ...)` returns the predicted
+  labels of many series in order.** It computes the model's class sums once per call (and also
+  accepts a prepared model from `prepare_tfidf`) and returns a `list` with `None` where every
+  class ties. The result equals `[classify_series(s, tfidf, ...) for s in series_list]`;
+  `znorm_threshold` is checked once, before the first series. On the CBF test set with a plain
+  model it takes 160 ms, against 1,310 ms for a loop over `classify_series` (-87.8%); with a
+  prepared model the two take the same time (158 ms).
 - **`check_bag(bag)` and `check_tfidf(tfidf)` check words and counts on request and return their
   argument.** In a bag or a TF\*IDF model (`{"classes": [...], "vectors": {word: [one weight per
   class]}}`) a word is a non-empty ASCII `str`, and a count in a bag is a non-negative `int`;
@@ -114,11 +121,11 @@ All notable changes to saxpy are documented here. This project adheres to
   scalars` under NumPy 2.4, 2.5 and 2.6 for a `znorm_threshold` given as a one-element array**
   (`np.array([0.01])`, as `np.percentile(v, [5])` returns), and so do the functions built on it:
   `series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`, `classify_series`,
-  `classification_accuracy`, `cv_error`, `optimize_parameters`, `find_discords_hotsax`,
-  `find_discords_rra` and `series_to_grammar`. 2.5.0 accepted such an array. Pass a number, for
-  example `float(np.percentile(np.abs(v), 5))`. Under NumPy 1.22, 1.26 and 2.1 to 2.3 these
-  functions accept the array (NumPy warns with a `DeprecationWarning` at all of these but 1.22);
-  with a `float32` array, a window within float32 rounding below it is now flat where 2.5.0
+  `classify_manyseries`, `classification_accuracy`, `cv_error`, `optimize_parameters`,
+  `find_discords_hotsax`, `find_discords_rra` and `series_to_grammar`. 2.5.0 accepted such an array.
+  Pass a number, for example `float(np.percentile(np.abs(v), 5))`. Under NumPy 1.22, 1.26 and 2.1 to
+  2.3 these functions accept the array (NumPy warns with a `DeprecationWarning` at all of these but
+  1.22); with a `float32` array, a window within float32 rounding below it is now flat where 2.5.0
   normalized it, at each of these versions. `sax_by_chunking`, `znorm` and
   `find_discords_brute_force` still accept the array at all of these versions.
 
@@ -157,10 +164,10 @@ All notable changes to saxpy are documented here. This project adheres to
   `cosine_distance` over the bags of the series takes 16.5 ms, down from 1,180 ms (-98.6%), and
   `classify_series` over the series takes 155 ms, down from 1,300 ms (-88.1%); preparing a model
   of 100,000 words takes 81.0 ms.
-  `cosine_similarity`, `classification_accuracy`, `tfidf_to_vector` and `check_tfidf` take the
-  prepared model too, and every result is that of the `dict`. The prepared object cannot be
-  indexed or written as JSON (keep the `dict` for saving), a later change to the `dict` does not
-  reach it, and a model that cannot be prepared raises `ValueError`.
+  `cosine_similarity`, `classify_manyseries`, `classification_accuracy`, `tfidf_to_vector` and
+  `check_tfidf` take the prepared model too, and every result is that of the `dict`. The prepared
+  object cannot be indexed or written as JSON (keep the `dict` for saving), a later change to the
+  `dict` does not reach it, and a model that cannot be prepared raises `ValueError`.
 - **A `znorm_threshold` that is not a `float` no longer sends `sax_via_window` to the
   window-by-window code.** The threshold is converted with `float()` once, after it is checked,
   so `np.float32(0.01)` or `1` is converted with all windows together. On a series of 100,000

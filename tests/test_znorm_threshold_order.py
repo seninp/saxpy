@@ -7,6 +7,7 @@ from saxpy.hotsax import find_discords_hotsax
 from saxpy.sax import sax_by_chunking
 from saxpy.saxvsm import (
     classification_accuracy,
+    classify_manyseries,
     classify_series,
     series_to_wordbag,
 )
@@ -32,6 +33,7 @@ CALLS = {
     "sax_by_chunking": lambda t: sax_by_chunking(U, 4, 4, t),
     "find_discords_hotsax": lambda t: find_discords_hotsax(U, 20, 1, 4, 4, t),
     "series_to_wordbag": lambda t: series_to_wordbag(U, 20, 4, 4, "exact", t),
+    "classify_manyseries": lambda t: classify_manyseries(U, U, 20, 4, 4, "exact", t),
     "classify_series": lambda t: classify_series(U, U, 20, 4, 4, "exact", t),
     "classification_accuracy": lambda t: classification_accuracy(U, U, 20, 4, 4, "exact", t),
 }
