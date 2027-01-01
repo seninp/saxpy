@@ -212,6 +212,8 @@ All notable changes to saxpy are documented here. This project adheres to
 - **Docs:** the README separates series-in functions from building blocks ("Two kinds of use")
   and adds "Your own bags and models" (#87); out-of-date statements in docstrings, comments
   and the README are corrected (#81).
+- **Docs:** a new `CONTRIBUTING.md` says how to report a problem, ask a question and propose
+  a change; the README links to it.
 
 ## [2.5.0] — 2026-12-23
 
