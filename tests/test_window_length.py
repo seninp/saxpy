@@ -9,7 +9,7 @@ from saxpy.sax import sax_via_window
 from saxpy.saxvsm_optimize import cv_error
 
 MESSAGE = "win_size cannot exceed the series length."
-BOOL_MESSAGE = "win_size must be a positive integer."
+NOT_POSITIVE = "win_size must be a positive integer."
 TRAIN = {"x": [np.sin(np.linspace(0, 6, 40))], "y": [np.cos(np.linspace(0, 6, 40))]}
 
 
@@ -34,12 +34,16 @@ TRAIN = {"x": [np.sin(np.linspace(0, 6, 40))], "y": [np.cos(np.linspace(0, 6, 40
             ),
             MESSAGE,
         ),
-        (lambda: sax_via_window(np.arange(5.0), True, 1), BOOL_MESSAGE),
-        (lambda: sax_via_window(np.arange(5.0), False, 0), BOOL_MESSAGE),
-        (lambda: sax_via_window(np.arange(5.0), np.True_, 1), BOOL_MESSAGE),
-        (lambda: sax_via_window(np.arange(5.0), np.False_, 0), BOOL_MESSAGE),
-        (lambda: sax_via_window(np.arange(5.0), np.array(True), 1), BOOL_MESSAGE),
-        (lambda: sax_via_window(np.array([]), True, 1), BOOL_MESSAGE),
+        (lambda: sax_via_window(np.arange(5.0), True, 1), NOT_POSITIVE),
+        (lambda: sax_via_window(np.arange(5.0), False, 0), NOT_POSITIVE),
+        (lambda: sax_via_window(np.arange(5.0), np.True_, 1), NOT_POSITIVE),
+        (lambda: sax_via_window(np.arange(5.0), np.False_, 0), NOT_POSITIVE),
+        (lambda: sax_via_window(np.arange(5.0), np.array(True), 1), NOT_POSITIVE),
+        (lambda: sax_via_window(np.array([]), True, 1), NOT_POSITIVE),
+        (lambda: sax_via_window(np.zeros((5, 3)), 0, 2, sax_type="energy"), NOT_POSITIVE),
+        (lambda: sax_via_window(np.zeros((5, 3)), -2, 2, sax_type="energy"), NOT_POSITIVE),
+        (lambda: sax_via_window(np.zeros((5, 3)), np.int64(0), 2, sax_type="energy"), NOT_POSITIVE),
+        (lambda: sax_via_window(np.arange(5.0), 0, 0), NOT_POSITIVE),
     ],
     ids=[
         "sax",
@@ -56,6 +60,10 @@ TRAIN = {"x": [np.sin(np.linspace(0, 6, 40))], "y": [np.cos(np.linspace(0, 6, 40
         "np_false",
         "np_array_true",
         "bool_true_empty",
+        "energy_zero",
+        "energy_negative",
+        "energy_np_zero",
+        "zero_window_zero_paa",
     ],
 )
 def test_a_window_longer_than_the_series_raises(call, message):
@@ -75,11 +83,15 @@ def test_cv_error_still_penalizes_an_over_length_window():
 
 
 def test_other_errors_come_first():
-    """An input that raised in 2.5.0 keeps its error: the length check comes last."""
+    """An input that an earlier check refuses keeps its error: the window checks come last."""
     with pytest.raises(ValueError, match="PAA size cannot be greater than the window size"):
         sax_via_window(np.arange(5.0), 10, 20)
+    with pytest.raises(ValueError, match="PAA size cannot be greater than the window size"):
+        sax_via_window(np.arange(5.0), 0, 2)
     with pytest.raises(ValueError, match="Must pass a multidimensional time-series"):
         sax_via_window(np.arange(5.0), 10, 2, sax_type="energy")
+    with pytest.raises(ValueError, match="Must pass a multidimensional time-series"):
+        sax_via_window(np.arange(5.0), 0, 2, sax_type="energy")
     with pytest.raises(ValueError, match="mindist' is undefined for SAX-REPEAT"):
         sax_via_window(np.zeros((5, 2)), 6, 2, sax_type="repeat", nr_strategy="mindist")
     with pytest.raises(ValueError, match="alphabet_size must be >= 2"):
