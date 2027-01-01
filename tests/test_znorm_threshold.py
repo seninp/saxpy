@@ -65,5 +65,5 @@ BEFORE_ANY_WORK = {
 @pytest.mark.parametrize("bad", [0], ids=repr)
 @pytest.mark.parametrize("name", sorted(BEFORE_ANY_WORK))
 def test_rejected_before_any_work(name, bad):
-    with pytest.raises(ValueError, match=rf"znorm_threshold must be finite and > 0, got {bad}"):
+    with pytest.raises(ValueError, match=rf"^znorm_threshold must be finite and > 0, got {bad}$"):
         BEFORE_ANY_WORK[name](bad)
