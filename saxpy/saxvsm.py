@@ -266,7 +266,7 @@ def prepare_tfidf(tfidf):
 
     :func:`cosine_distance` and :func:`classify_series` compute the class sums from the whole
     model on every call. Given the prepared model in place of ``tfidf`` they do not, and
-    return the same results; so do :func:`cosine_similarity`,
+    return the same results; so do :func:`cosine_similarity`, :func:`classify_manyseries`,
     :func:`classification_accuracy`, :func:`tfidf_to_vector` and :func:`check_tfidf`.
 
     The returned object is for the SAX-VSM functions only: it cannot be indexed or written as
@@ -595,6 +595,45 @@ def _classify_series(
     return class_for_bag(distances)
 
 
+def _classify_manyseries(
+    series_list, tfidf, cache, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold
+):
+    return [
+        _classify_series(
+            series, tfidf, cache, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold
+        )
+        for series in series_list
+    ]
+
+
+def classify_manyseries(
+    series_list,
+    tfidf,
+    win_size,
+    paa_size,
+    alphabet_size=3,
+    nr_strategy="exact",
+    znorm_threshold=0.01,
+):
+    """Predict the class label of each series in ``series_list``, in order.
+
+    ``series_list`` is a list of series or a 2-D array, one series per row. Returns a
+    ``list`` of predicted labels, with ``None`` where every class ties; the result equals
+    ``[classify_series(s, tfidf, ...) for s in series_list]``.
+
+    The class sums of ``tfidf`` are computed once per call, so ``tfidf`` must not change
+    during the call. Also accepts a prepared model from :func:`prepare_tfidf`. The model is
+    not checked; see :func:`check_tfidf`.
+
+    ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf`` raises
+    ``ValueError``. It is checked once, before the first series.
+    """
+    _check_znorm_threshold(znorm_threshold)
+    return _classify_manyseries(
+        series_list, tfidf, {}, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold
+    )
+
+
 def classification_accuracy(
     test_data,
     tfidf,
@@ -608,8 +647,9 @@ def classification_accuracy(
 
     ``test_data`` is a ``{label: [series, ...]}`` mapping like the training
     data. Each series is classified with :func:`classify_series`; an ambiguous
-    (``None``) prediction counts as incorrect. The class sums of ``tfidf`` are computed once
-    for all series, so ``tfidf`` must not change during the call.
+    (``None``) prediction counts as incorrect. To get the predicted labels
+    themselves, use :func:`classify_manyseries`. The class sums of ``tfidf`` are
+    computed once for all series, so ``tfidf`` must not change during the call.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
     raises ``ValueError``.
@@ -620,18 +660,16 @@ def classification_accuracy(
     total = 0
     cache = {}
     for true_label, series_list in test_data.items():
-        for series in series_list:
-            predicted = _classify_series(
-                np.atleast_1d(np.squeeze(np.asarray(series))),
-                tfidf,
-                cache,
-                win_size,
-                paa_size,
-                alphabet_size,
-                nr_strategy,
-                znorm_threshold,
-            )
-            if predicted == true_label:
-                correct += 1
-            total += 1
+        preds = _classify_manyseries(
+            (np.atleast_1d(np.squeeze(np.asarray(series))) for series in series_list),
+            tfidf,
+            cache,
+            win_size,
+            paa_size,
+            alphabet_size,
+            nr_strategy,
+            znorm_threshold,
+        )
+        correct += sum(1 for predicted in preds if predicted == true_label)
+        total += len(preds)
     return correct / total if total else 0.0
