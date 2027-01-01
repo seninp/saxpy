@@ -436,9 +436,11 @@ def cosine_similarity(tfidf, test_bag):
 
 
 def class_for_bag(distance_dict):
-    """Return the label with the smallest cosine distance (the best match).
+    """Return the label with the smallest distance (the best match).
 
-    ``distance_dict`` is the per-class mapping from :func:`cosine_distance`.
+    ``distance_dict`` is the per-class mapping from :func:`cosine_distance`. Among labels at
+    the same smallest distance, returns the first in the mapping's order. Raises ``ValueError``
+    if ``distance_dict`` is empty.
     """
     return min(distance_dict, key=lambda x: distance_dict[x])
 

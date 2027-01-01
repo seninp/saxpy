@@ -4,8 +4,10 @@ import math
 
 import numpy as np
 
+import saxpy
 from saxpy.saxvsm import (
     bags_to_tfidf,
+    class_for_bag,
     classification_accuracy,
     cosine_measure,
     cosine_similarity,
@@ -87,3 +89,11 @@ def test_one_point_series_work_in_saxvsm_batch_functions():
     )
     tfidf = {"vectors": {"c": [1.0, 0.0]}, "classes": ["x", "y"]}  # [5.0] is "c" at alphabet 4
     assert classification_accuracy({"x": [[5.0]]}, tfidf, 1, 1, 4) == 1.0
+
+
+def test_class_for_bag_export_and_tie_order():
+    """``class_for_bag`` is exported at top level and breaks ties in mapping order."""
+    assert saxpy.class_for_bag is class_for_bag
+    assert "class_for_bag" in saxpy.__all__
+    assert class_for_bag({"c": 0.8, "b": 0.2, "a": 0.2}) == "b"
+    assert class_for_bag({"c": 0.8, "a": 0.2, "b": 0.2}) == "a"
