@@ -98,6 +98,7 @@ use `importlib.import_module("saxpy.znorm")`.
 | HOT-SAX / brute-force discords | `from saxpy import find_discords_hotsax, find_discords_brute_force` |
 | RePair grammar | `from saxpy.repair import str_to_repair_grammar` |
 | Sequitur grammar | `from saxpy.sequitur import str_to_sequitur_grammar` |
+| Grammar from a series | `from saxpy import series_to_grammar` |
 | RRA discords | `from saxpy import find_discords_rra` |
 | SAX-VSM classify | `from saxpy.saxvsm import load_ucr_data, train_tfidf, classify_series, classification_accuracy` |
 | SAX-VSM bags / TF\*IDF | `from saxpy.saxvsm import series_to_wordbag, manyseries_to_wordbag, bags_to_tfidf, cosine_distance` |
@@ -282,12 +283,12 @@ SAX-REPEAT for multivariate series in §2.3 of [9].
 ### Missing and invalid values
 
 These functions fill in NaN values before any other work: `sax_by_chunking`, `sax_via_window`,
-`find_discords_brute_force`, `find_discords_hotsax`, `find_discords_rra`, `series_to_wordbag`,
-`manyseries_to_wordbag`, `train_tfidf`, `classify_series`, `classification_accuracy`, `cv_error` and
-`optimize_parameters`. A run of NaN between two valid values becomes the straight line between them,
-and leading and trailing NaN take the nearest valid value. The caller's array is not changed; a
-series with no valid value raises `ValueError`. The series is converted to a float array first:
-`None` counts as NaN, and a string raises
+`find_discords_brute_force`, `find_discords_hotsax`, `find_discords_rra`, `series_to_grammar`,
+`series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`, `classify_series`,
+`classification_accuracy`, `cv_error` and `optimize_parameters`. A run of NaN between two valid
+values becomes the straight line between them, and leading and trailing NaN take the nearest valid
+value. The caller's array is not changed; a series with no valid value raises `ValueError`. The
+series is converted to a float array first: `None` counts as NaN, and a string raises
 `ValueError: series must be numeric, got 'nan' at index 0`.
 
 The same functions reject `inf` and `-inf` before imputing, with
@@ -424,6 +425,43 @@ twice; of 4,000 random strings, 462 have such a digram and 8 a rule named once. 
 expands to its input.
 
 It checks spaces and reserved tokens in the same order as `str_to_repair_grammar`.
+
+### Grammar from a time series
+
+`str_to_repair_grammar` and `str_to_sequitur_grammar` take a space-separated token string, while
+`sax_via_window` returns a `word -> positions` dict and a rule's `intervals` count tokens, not
+series points. `series_to_grammar` runs the whole pipeline from a 1-D time series and adds each
+rule's time-series `spans` as `(start, end)` pairs of Python `int` (`start` inclusive, `end`
+exclusive; R0 has `spans == []`):
+
+```python
+import numpy as np
+from saxpy import ecg0606_path, series_to_grammar
+
+ecg = np.genfromtxt(ecg0606_path(), delimiter=",")
+g = series_to_grammar(ecg, win_size=100, paa_size=4, alphabet_size=4, nr_strategy="exact")
+
+top = sorted((r for rid, r in g.items() if rid), key=lambda r: (-len(r.spans), r.rule_id))[:3]
+for r in top:
+    print(f"R{r.rule_id}: {len(r.spans)} spans, {r.expanded_rule_string!r}, first {r.spans[0]}")
+
+start, end = top[0].spans[0]
+segment = ecg[start:end]  # 106 points: [75, 181)
+```
+
+which prints:
+
+```text
+R1: 25 spans, 'bbcb bccb', first (75, 181)
+R2: 17 spans, 'bcbc ccbc', first (96, 205)
+R3: 15 spans, 'adcc adbc', first (0, 111)
+```
+
+Under `"exact"` and `"mindist"` numerosity reduction a token stands for a run of windows, and each
+span ends with the last window of its last token's run. These are the spans `find_discords_rra`
+uses. `intervals` and `spans` count occurrences in the grammar's parse, not necessarily every
+literal match of `expanded_rule_string`. Zero-coverage stretches (`rule_id == -1`) belong to
+`find_discords_rra` and are not in the returned dict.
 
 ### RRA discords
 

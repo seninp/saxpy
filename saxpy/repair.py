@@ -37,7 +37,10 @@ class GrammarRule:
     ``occurrences`` are the left-symbol token positions where the rule applies, and
     ``intervals`` the corresponding ``(start, end)`` token spans (``end - start``
     equals the number of spaces in the expansion, i.e. one less than the token
-    count).
+    count). ``spans`` holds the corresponding ``(start, end)`` time-series spans
+    (0-based, ``start`` inclusive, ``end`` exclusive) when the grammar is built by
+    :func:`saxpy.rra.series_to_grammar`; it is empty for R0 and in grammars returned
+    by :func:`str_to_repair_grammar` and :func:`saxpy.sequitur.str_to_sequitur_grammar`.
     """
 
     rule_id: int
@@ -45,6 +48,7 @@ class GrammarRule:
     expanded_rule_string: str = ""
     occurrences: list = field(default_factory=list)
     intervals: list = field(default_factory=list)
+    spans: list = field(default_factory=list)
 
 
 # The name of GrammarRule before Sequitur grammars shared the type.
@@ -199,15 +203,18 @@ def str_to_repair_grammar(s):
     """Infer a RePair grammar from a space-delimited string of tokens.
 
     Args:
-        s: the input string, tokens separated by spaces (e.g. a SAX string from
-            :func:`saxpy.sax.sax_via_window`). Use exactly one space between tokens.
-            Tabs and newlines are part of a token. The empty string gives R0 alone.
+        s: the input string, tokens separated by spaces. Use exactly one space between
+            tokens. Tabs and newlines are part of a token. The empty string gives R0
+            alone. To infer a grammar directly from a time series, use
+            :func:`saxpy.rra.series_to_grammar` (:func:`saxpy.sax.sax_via_window` returns
+            a ``word -> positions`` dict, not a string).
 
     Returns:
         A ``dict`` mapping ``rule_id -> GrammarRule``. Rule 0 is R0, the compressed top-level
         string; its ``expanded_rule_string`` is the tokens joined by single spaces, with a
         trailing space (as in the reference), and its interval is ``(0, number of tokens)``.
-        The ``rule_string`` of any other rule is the digram it replaces.
+        The ``rule_string`` of any other rule is the digram it replaces. Each rule's
+        ``spans`` is empty (``[]``).
 
     Raises:
         TypeError: ``s`` is not a string.

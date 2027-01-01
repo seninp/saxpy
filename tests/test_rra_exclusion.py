@@ -27,10 +27,10 @@ def _candidates(monkeypatch, x, *args):
     seen = {}
     orig = rra._find_best_rra_discord
 
-    def capture(series, win_size, grammar, indexes, intervals, global_visited, *a, **k):
+    def capture(series, grammar, intervals, global_visited, *a, **k):
         if not global_visited:
             seen["intervals"] = [(iv.start, iv.end) for iv in intervals]
-        return orig(series, win_size, grammar, indexes, intervals, global_visited, *a, **k)
+        return orig(series, grammar, intervals, global_visited, *a, **k)
 
     monkeypatch.setattr(rra, "_find_best_rra_discord", capture)
     found = find_discords_rra(x, *args)

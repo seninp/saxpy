@@ -143,9 +143,11 @@ def str_to_sequitur_grammar(s):
     a rule named once (see the module text).
 
     Args:
-        s: the input string, tokens separated by spaces (e.g. a SAX string from
-            :func:`saxpy.sax.sax_via_window`). Use exactly one space between tokens.
-            Tabs and newlines are part of a token. The empty string gives R0 alone.
+        s: the input string, tokens separated by spaces. Use exactly one space between
+            tokens. Tabs and newlines are part of a token. The empty string gives R0
+            alone. To infer a grammar directly from a time series, use
+            :func:`saxpy.rra.series_to_grammar` (:func:`saxpy.sax.sax_via_window` returns
+            a ``word -> positions`` dict, not a string).
 
     Returns:
         A ``dict`` mapping ``rule_id -> GrammarRule``, in ascending id. Rule 0 is R0, reported
@@ -155,7 +157,8 @@ def str_to_sequitur_grammar(s):
         them, so a rule can name a rule with a higher number. ``rule_string`` is the rule's
         right-hand side, which can be longer than two symbols. ``occurrences`` are the token
         positions of every copy of the rule in the parse of the input, ascending; a rule
-        named inside another rule has one for each copy of that rule.
+        named inside another rule has one for each copy of that rule. Each rule's ``spans``
+        is empty (``[]``).
 
     Raises:
         TypeError: ``s`` is not a string.

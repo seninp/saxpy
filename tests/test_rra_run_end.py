@@ -25,10 +25,10 @@ def _record(monkeypatch):
     seen = {}
     find = rra._find_best_rra_discord
 
-    def record(series, win_size, grammar, indexes, intervals, *args, **kwargs):
+    def record(series, grammar, intervals, *args, **kwargs):
         if not seen:
             seen["intervals"] = [(iv.rule_id, iv.start, iv.end) for iv in intervals]
-        return find(series, win_size, grammar, indexes, intervals, *args, **kwargs)
+        return find(series, grammar, intervals, *args, **kwargs)
 
     monkeypatch.setattr(rra, "_find_best_rra_discord", record)
     return seen
