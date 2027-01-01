@@ -223,6 +223,10 @@ All notable changes to saxpy are documented here. This project adheres to
   and the README are corrected (#81).
 - **Docs:** a new `CONTRIBUTING.md` says how to report a problem, ask a question and propose
   a change; the README links to it.
+- **Benchmarks:** three files in `benchmarks/results/ucr-anomaly/` are renamed
+  `results-linux.jsonl`, `results_rivals-linux.jsonl` and `env-linux.json`; the earlier names held
+  a machine's name. The two keys of `env-linux.json` follow the new names. No result row changes,
+  and the README block built from the files is unchanged.
 
 ## [2.5.0] — 2026-12-23
 
