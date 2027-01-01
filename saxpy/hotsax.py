@@ -52,8 +52,8 @@ def find_discords_hotsax(
     return fewer than ``num_discords`` discords, or none.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf``
-    raises ``ValueError``, and so does a ``win_size`` that is not an integer from 1 to
-    the series length.
+    raises ``ValueError``, and so does a ``win_size`` that is not an integer (NumPy
+    integers and 0-d integer arrays included, booleans not) from 1 to the series length.
 
     ``num_discords`` must be an int >= 1 (NumPy integers included): 0 or a negative int
     raises ``ValueError``, and any other type, ``True`` and ``False`` included,
@@ -66,7 +66,7 @@ def find_discords_hotsax(
     _check_seed(random_state)
     _check_num_discords(num_discords)
     series = _impute(series)
-    _check_win_size(win_size, len(series))
+    win_size = _check_win_size(win_size, len(series))
     rng = (
         random_state
         if isinstance(random_state, np.random.Generator)
