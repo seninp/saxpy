@@ -209,6 +209,9 @@ All notable changes to saxpy are documented here. This project adheres to
   than the series: it catches that error of `sax_via_window` and no other, so a run of the script
   gives the output of 2.5.0 (#67). `jupyter/vsm.ipynb` reads its data with `load_ucr_data`, and
   `SECURITY.md` lists `read_ucr_data` as deprecated.
+- **Docs:** the README separates series-in functions from building blocks ("Two kinds of use")
+  and adds "Your own bags and models" (#87); out-of-date statements in docstrings, comments
+  and the README are corrected (#81).
 
 ## [2.5.0] — 2026-12-23
 

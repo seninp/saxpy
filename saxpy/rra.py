@@ -723,8 +723,8 @@ def find_discords_rra(
     # longer interval resampled to its length, at a distance the resampling made up: on a
     # periodic series the longest rule interval was reported (sin(2 pi t / 50), w 50:
     # [203, 452) at 0.1418). Zero-coverage runs (rule -1) stay candidates. Either way every
-    # interval stays a neighbour of the others. jmotif-R 1.4.0 applies the
-    # same rule; GrammarViz plans it for a later release.
+    # interval stays a neighbour of the others. jmotif-R 1.4.0 and GrammarViz 3.1.0 apply
+    # the same rule.
     start_range = {}
     for iv in intervals:
         lo, hi = start_range.get(iv.end - iv.start, (iv.start, iv.start))
