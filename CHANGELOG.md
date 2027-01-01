@@ -45,6 +45,16 @@ All notable changes to saxpy are documented here. This project adheres to
   which stays empty in the output of `str_to_repair_grammar` and `str_to_sequitur_grammar`.
   `find_discords_rra` builds its grammar and spans with the same code; its results and
   zero-coverage stretches (`rule_id == -1`) do not change.
+- **`check_bag(bag)` and `check_tfidf(tfidf)` check words and counts on request and return their
+  argument.** In a bag or a TF\*IDF model (`{"classes": [...], "vectors": {word: [one weight per
+  class]}}`) a word is a non-empty ASCII `str`, and a count in a bag is a non-negative `int`;
+  both are the built-in types, so `np.str_`, `bool` and `np.int64` are refused. `check_tfidf`
+  checks only the words of `tfidf["vectors"]`. Both return their argument (so
+  `tfidf = check_tfidf(json.load(f))` works) and raise `ValueError` naming the first bad item:
+  `check_bag` checks all words before any count, so it names the first bad word, or the first
+  bad count when the words pass. The SAX-VSM functions do not check this; jmotif-R has
+  `check_tfidf()` for the same purpose. On a bag of 100,000 words `check_bag` takes 3.76 ms, and
+  on a model of 100,000 words `check_tfidf` takes 1.91 ms.
 
 ### Now an error
 - **`str_to_repair_grammar` raises `ValueError` for a token reserved for rule names, and can break
@@ -147,10 +157,10 @@ All notable changes to saxpy are documented here. This project adheres to
   `cosine_distance` over the bags of the series takes 16.5 ms, down from 1,180 ms (-98.6%), and
   `classify_series` over the series takes 155 ms, down from 1,300 ms (-88.1%); preparing a model
   of 100,000 words takes 81.0 ms.
-  `cosine_similarity`, `classification_accuracy` and `tfidf_to_vector` take the prepared model
-  too, and every result is that of the `dict`. The prepared object cannot be indexed or written
-  as JSON (keep the `dict` for saving), a later change to the `dict` does not reach it, and a
-  model that cannot be prepared raises `ValueError`.
+  `cosine_similarity`, `classification_accuracy`, `tfidf_to_vector` and `check_tfidf` take the
+  prepared model too, and every result is that of the `dict`. The prepared object cannot be
+  indexed or written as JSON (keep the `dict` for saving), a later change to the `dict` does not
+  reach it, and a model that cannot be prepared raises `ValueError`.
 - **A `znorm_threshold` that is not a `float` no longer sends `sax_via_window` to the
   window-by-window code.** The threshold is converted with `float()` once, after it is checked,
   so `np.float32(0.01)` or `1` is converted with all windows together. On a series of 100,000
