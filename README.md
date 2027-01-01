@@ -100,7 +100,7 @@ use `importlib.import_module("saxpy.znorm")`.
 | Sequitur grammar | `from saxpy.sequitur import str_to_sequitur_grammar` |
 | Grammar from a series | `from saxpy import series_to_grammar` |
 | RRA discords | `from saxpy import find_discords_rra` |
-| SAX-VSM classify | `from saxpy.saxvsm import load_ucr_data, train_tfidf, classify_series, classification_accuracy` |
+| SAX-VSM classify | `from saxpy.saxvsm import load_ucr_data, train_tfidf, classify_series, classify_manyseries, classification_accuracy` |
 | SAX-VSM bags / TF\*IDF | `from saxpy.saxvsm import series_to_wordbag, manyseries_to_wordbag, bags_to_tfidf, cosine_distance, prepare_tfidf, check_bag, check_tfidf` |
 | DIRECT parameter search | `from saxpy.saxvsm_optimize import optimize_parameters, cv_error` |
 
@@ -285,11 +285,11 @@ SAX-REPEAT for multivariate series in §2.3 of [9].
 These functions fill in NaN values before any other work: `sax_by_chunking`, `sax_via_window`,
 `find_discords_brute_force`, `find_discords_hotsax`, `find_discords_rra`, `series_to_grammar`,
 `series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`, `classify_series`,
-`classification_accuracy`, `cv_error` and `optimize_parameters`. A run of NaN between two valid
-values becomes the straight line between them, and leading and trailing NaN take the nearest valid
-value. The caller's array is not changed; a series with no valid value raises `ValueError`. The
-series is converted to a float array first: `None` counts as NaN, and a string raises
-`ValueError: series must be numeric, got 'nan' at index 0`.
+`classify_manyseries`, `classification_accuracy`, `cv_error` and `optimize_parameters`. A run of NaN
+between two valid values becomes the straight line between them, and leading and trailing NaN take
+the nearest valid value. The caller's array is not changed; a series with no valid value raises
+`ValueError`. The series is converted to a float array first: `None` counts as NaN, and a string
+raises `ValueError: series must be numeric, got 'nan' at index 0`.
 
 The same functions reject `inf` and `-inf` before imputing, with
 `ValueError: series must be finite, got Inf at index N` (or `-Inf`; N counts from 0, and a 2-D
@@ -545,7 +545,8 @@ SAX-VSM combines SAX with the vector space model [6]: it turns each training cla
 of SAX words, weights the words with TF\*IDF, and assigns a new series to the class whose weight
 vector is closest in cosine angle [5]. saxpy provides the building blocks (`series_to_wordbag`,
 `manyseries_to_wordbag`, `bags_to_tfidf`, `cosine_distance`, `class_for_bag`) and a convenience
-layer on top of them (`load_ucr_data`, `train_tfidf`, `classify_series`, `classification_accuracy`).
+layer on top of them (`load_ucr_data`, `train_tfidf`, `classify_series`, `classify_manyseries`,
+`classification_accuracy`).
 
 On the CBF dataset in the repository (run from the clone's root directory):
 
@@ -561,6 +562,18 @@ tfidf = train_tfidf(train, win_size=60, paa_size=8, alphabet_size=6,
                     nr_strategy="exact", znorm_threshold=0.01)
 classification_accuracy(test, tfidf, 60, 8, 6, "exact", 0.01)
 # 1.0  (all 900 test series classified correctly)
+```
+
+To get one predicted label per series in order (`None` where every class ties), use
+`classify_manyseries`, which computes the model's class sums once per call and takes a list of
+series or a 2-D array:
+
+```python
+import numpy as np
+from saxpy.saxvsm import classify_manyseries
+
+rows = np.loadtxt("resources/data/cbf/CBF_TEST")
+labels = classify_manyseries(rows[:, 1:], tfidf, 60, 8, 6, "exact", 0.01)
 ```
 
 `bags_to_tfidf` and `train_tfidf` take an optional `tf_scheme`: `"log1p"` (the default,

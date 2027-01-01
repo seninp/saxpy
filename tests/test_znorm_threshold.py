@@ -15,7 +15,7 @@ import pytest
 from saxpy.discord import find_discords_brute_force
 from saxpy.rra import find_discords_rra
 from saxpy.sax import sax_by_chunking, sax_via_window
-from saxpy.saxvsm import manyseries_to_wordbag, train_tfidf
+from saxpy.saxvsm import classify_manyseries, manyseries_to_wordbag, train_tfidf
 from saxpy.saxvsm_optimize import cv_error, optimize_parameters
 from saxpy.znorm import znorm
 
@@ -48,6 +48,7 @@ BEFORE_ANY_WORK = {
         np.empty((0, 64)), 20, 4, 4, "exact", t
     ),
     "train_tfidf_no_classes": lambda t: train_tfidf({}, 20, 4, 4, "exact", t),
+    "classify_manyseries_no_series": lambda t: classify_manyseries([], {}, 20, 4, 4, "exact", t),
     "cv_error_paa_gt_win": lambda t: cv_error(TRAIN_X, TRAIN_Y, (10, 20, 4), znorm_threshold=t),
     "sax_via_window_no_windows": lambda t: sax_via_window(SERIES[:10], 20, 4, 4, None, t),
     "find_discords_brute_force_no_windows": lambda t: find_discords_brute_force(
