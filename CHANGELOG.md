@@ -136,6 +136,17 @@ All notable changes to saxpy are documented here. This project adheres to
   series into a 0-D array, and `sax_via_window` raised `IndexError` (#69).
 
 ### Performance
+- **`prepare_tfidf(tfidf)` computes a model's class sums once and returns an opaque prepared
+  model for the SAX-VSM functions.** `cosine_distance` and `classify_series` compute class sums
+  from the whole model on every call; given the prepared model in place of `tfidf` they do not.
+  On the CBF test set (900 series; window 60, PAA 8, alphabet 6) with a prepared model,
+  `cosine_distance` over the bags of the series takes 16.5 ms, down from 1,180 ms (-98.6%), and
+  `classify_series` over the series takes 155 ms, down from 1,300 ms (-88.1%); preparing a model
+  of 100,000 words takes 81.0 ms.
+  `cosine_similarity`, `classification_accuracy` and `tfidf_to_vector` take the prepared model
+  too, and every result is that of the `dict`. The prepared object cannot be indexed or written
+  as JSON (keep the `dict` for saving), a later change to the `dict` does not reach it, and a
+  model that cannot be prepared raises `ValueError`.
 - **A `znorm_threshold` that is not a `float` no longer sends `sax_via_window` to the
   window-by-window code.** The threshold is converted with `float()` once, after it is checked,
   so `np.float32(0.01)` or `1` is converted with all windows together. On a series of 100,000
