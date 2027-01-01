@@ -102,6 +102,15 @@ All notable changes to saxpy are documented here. This project adheres to
   greater than the window size.` for `paa_size=1` (unchanged), `Cannot z-normalize an empty
   series.` for `paa_size=0`, or returned empty words in `"energy"` mode
   (`{'': [0, 1, 2, 3, 4, 5]}` on 5 points).
+- **`sax_via_window` raises the same `ValueError` for an integer `win_size` below 1.** With
+  `sax_type="energy"` and a `paa_size` from 1 to the number of dimensions, 2.5.0 returned words
+  for such a window: `sax_via_window(np.zeros((5, 3)), 0, 2, sax_type="energy")` gave
+  `{'': [0, 1, 2, 3, 4, 5]}`. The other three types already raised; in them a window below
+  `paa_size` keeps its error (`PAA size cannot be greater than the window size.`). A call that
+  2.5.0 refused only inside the loop over the windows now gets the new error:
+  `sax_via_window(np.arange(5.0), 0, 0)` raised `Cannot z-normalize an empty series.`, and
+  `sax_via_window(np.arange(5.0), -1, -1)` raised `PAA segment size must be a positive
+  integer.`
 - **`early_abandoned_euclidean` rejects inputs of different lengths and a negative or NaN
   `upper_limit`.** A negative cutoff squared to a positive bound, a NaN cutoff never abandoned,
   and inputs of different lengths were cut to the first one's length or raised `IndexError`.
