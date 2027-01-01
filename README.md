@@ -27,7 +27,7 @@ motif (recurrent pattern) counterpart to HOT-SAX, and does not plan to; use jmot
 
 **The jMotif SAX stack:** [jmotif-sax](https://github.com/jMotif/SAX) (Java: SAX, HOT-SAX, EMMA) · [jmotif-gi](https://github.com/jMotif/GI) (Java: Sequitur, RePair) · [sax-vsm](https://github.com/jMotif/sax-vsm_classic) (Java: SAX-VSM) · [GrammarViz](https://github.com/GrammarViz2/grammarviz2_src) (Java: GUI, RRA) · [jmotif-R](https://github.com/jMotif/jmotif-R) (R) · **saxpy** (Python) · [jmotif-conformance](https://github.com/jMotif/jmotif-conformance) (shared tests)
 
-**Contents:** [Install](#install) · [Quick start](#quick-start) · [Two kinds of use](#two-kinds-of-use) · [SAX in a nutshell](#sax-in-a-nutshell) · [Series in, answer out](#series-in-answer-out) · [Building blocks](#building-blocks) · [Cross-implementation alignment](#cross-implementation-alignment) · [Performance](#performance) ([other Python libraries](#comparison-with-other-python-libraries), [UCR anomaly archive](#discord-discovery-on-the-ucr-anomaly-archive)) · [Development](#development) ([latest release](#latest-release)) · [References](#references) · [Citing this work](#citing-this-work)
+**Contents:** [Install](#install) · [Quick start](#quick-start) · [Two kinds of use](#two-kinds-of-use) · [SAX in a nutshell](#sax-in-a-nutshell) · [Series in, answer out](#series-in-answer-out) · [Building blocks](#building-blocks) · [Cross-implementation alignment](#cross-implementation-alignment) · [Performance](#performance) ([other Python libraries](#comparison-with-other-python-libraries), [UCR anomaly archive](#discord-discovery-on-the-ucr-anomaly-archive)) · [Development](#development) ([contributing and support](#contributing-and-support), [latest release](#latest-release)) · [References](#references) · [Citing this work](#citing-this-work)
 
 <!-- `ruff format` rewrites fenced Python blocks in Markdown; the next line keeps the examples as written. -->
 <!-- fmt: off -->
@@ -1057,6 +1057,12 @@ uv run mypy saxpy benchmarks   # type-check
 `uv run --python 3.10 pytest` (or 3.11 to 3.15) runs the tests on another supported interpreter;
 `uv build` writes a wheel and an sdist to `dist/`; `uv run pre-commit install` enables the
 pre-commit hooks (ruff, mypy on `saxpy/`, and file checks).
+
+### Contributing and support
+
+Report a bug or ask a question in the [issue tracker](https://github.com/seninp/saxpy/issues).
+[CONTRIBUTING.md](https://github.com/seninp/saxpy/blob/master/CONTRIBUTING.md) says what a
+bug report and a pull request need.
 
 ### Latest release
 
