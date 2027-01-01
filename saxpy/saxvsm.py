@@ -279,6 +279,13 @@ def _plain_labels(classes):
     )
 
 
+def _distinct_plain_labels(classes):
+    """Plain labels (see :func:`_plain_labels`), none equal to an earlier one:
+    :func:`tfidf_to_vector` takes the weights at ``classes.index(label)``, which compares with
+    ``==``, so a label equal to an earlier one would get that one's weights."""
+    return _plain_labels(classes) and all(classes.index(c) == i for i, c in enumerate(classes))
+
+
 def _class_sums(tfidf):
     """Per class, ``sum(x * x)`` and ``sum(x * 0)`` over the sorted vocabulary, accumulated as
     :func:`cosine_measure` does. ``sum(x * 0)`` is always zero; it carries the type (``int``,
@@ -294,11 +301,7 @@ def _class_sums(tfidf):
         if type(classes) is not list or type(vectors) is not dict:
             return None
         n = len(classes)
-        if not _plain_labels(classes):
-            return None
-        # tfidf_to_vector takes the weights at classes.index(label), which compares with ==;
-        # a label equal to an earlier one would get that one's weights there.
-        if not all(classes.index(c) == i for i, c in enumerate(classes)):
+        if not _distinct_plain_labels(classes):
             return None
         if not all(type(w) is str for w in vectors):
             return None
@@ -314,6 +317,21 @@ def _class_sums(tfidf):
                 x == 0 or _WEIGHT_MIN <= abs(x) <= _WEIGHT_MAX
             ):
                 return None
+            sq_sums[i] += x * x
+            zero_sums[i] += x * 0
+    return sq_sums, zero_sums
+
+
+def _trusted_class_sums(tfidf):
+    """Like :func:`_class_sums`, skipping the per-word and per-weight gates for a model
+    just built by :func:`bags_to_tfidf` from saxpy's own word bags."""
+    classes, vectors = tfidf["classes"], tfidf["vectors"]
+    n = len(classes)
+    if not _distinct_plain_labels(classes):
+        return None
+    sq_sums, zero_sums = [0] * n, [0] * n
+    for word in sorted(vectors):
+        for i, x in enumerate(vectors[word]):
             sq_sums[i] += x * x
             zero_sums[i] += x * 0
     return sq_sums, zero_sums

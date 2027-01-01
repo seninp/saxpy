@@ -446,3 +446,17 @@ def test_prepare_tfidf_takes_ordinary_labels(labels):
     prep = prepare_tfidf(model)
     for bag in ({"aa": 1, "cc": 3}, {"bb": 2}, {"zz": 1}):
         assert outcome(cosine_distance, prep, bag) == outcome(cosine_distance, model, bag)
+
+
+@pytest.mark.parametrize("scheme", ["log1p", "smart"])
+def test_trusted_class_sums_matches_class_sums(cbf, scheme):
+    """``_trusted_class_sums`` matches ``_class_sums`` in bits and types on ``bags_to_tfidf``
+    models and still falls back (returns ``None``) for non-plain class labels."""
+    train, _ = cbf
+    model = train_tfidf(train, 60, 8, 6, tf_scheme=scheme)
+    got = vsm._trusted_class_sums(model)
+    want = vsm._class_sums(model)
+    assert got is not None and want is not None
+    assert [bits(v) for v in got[0]] == [bits(v) for v in want[0]]
+    assert [bits(v) for v in got[1]] == [bits(v) for v in want[1]]
+    assert vsm._trusted_class_sums(base_with(classes=[WarningStr(c) for c in BASE_CLASSES])) is None

@@ -136,6 +136,10 @@ All notable changes to saxpy are documented here. This project adheres to
   series into a 0-D array, and `sax_via_window` raised `IndexError` (#69).
 
 ### Performance
+- **`cv_error` and `optimize_parameters` no longer test the type and range of every weight in
+  the models they build themselves.** On the CBF training set (30 series) `cv_error` with window
+  60, PAA 8 and alphabet 6 takes 81.5 ms, down from 94.4 ms (-13.7%), and `optimize_parameters`
+  with `max_iter=10` takes 1,130 ms, down from 1,300 ms (-13.2%).
 - **`prepare_tfidf(tfidf)` computes a model's class sums once and returns an opaque prepared
   model for the SAX-VSM functions.** `cosine_distance` and `classify_series` compute class sums
   from the whole model on every call; given the prepared model in place of `tfidf` they do not.
