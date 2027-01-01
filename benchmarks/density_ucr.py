@@ -32,7 +32,7 @@ Run from the repo root::
 
 ``run`` appends a row a series, shortest test region first, and skips a series already in the
 file. ``report`` compares with the published main run of ``ucr_anomaly.py``
-(``benchmarks/results/ucr-anomaly/results-rzking.jsonl``), in which reruns are not applied, and
+(``benchmarks/results/ucr-anomaly/results-linux.jsonl``), in which reruns are not applied, and
 says so under its last table.
 """
 
@@ -48,7 +48,7 @@ import ucr_anomaly as u
 from rule_density import lowest_windows, rule_density, window_means
 
 OUT = "ucr-anomaly-density.jsonl"
-PUBLISHED = "benchmarks/results/ucr-anomaly/results-rzking.jsonl"
+PUBLISHED = "benchmarks/results/ucr-anomaly/results-linux.jsonl"
 PAIRS = ((3, 3), (4, 4), (6, 4), (4, 6), (8, 8))  # (PAA, alphabet) of the ensemble
 ONE_LINERS = ("argmax |diff|", "argmax movstd(diff, 20)", "argmin movstd(x, 20)")
 RIVALS = {  # the published methods each density method is set against, by window

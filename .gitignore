@@ -37,11 +37,11 @@ benchmarks/*
 benchmarks/results/*
 !benchmarks/results/ucr-anomaly/
 benchmarks/results/ucr-anomaly/*
-!benchmarks/results/ucr-anomaly/results-rzking.jsonl
-!benchmarks/results/ucr-anomaly/results_rivals-rzking.jsonl
+!benchmarks/results/ucr-anomaly/results-linux.jsonl
+!benchmarks/results/ucr-anomaly/results_rivals-linux.jsonl
 !benchmarks/results/ucr-anomaly/reruns-rra.jsonl
 !benchmarks/results/ucr-anomaly/reruns-merlin-sample.jsonl
-!benchmarks/results/ucr-anomaly/env-rzking.json
+!benchmarks/results/ucr-anomaly/env-linux.json
 !benchmarks/results/ucr-anomaly/cloud-2026-12-17/
 benchmarks/results/ucr-anomaly/cloud-2026-12-17/*
 !benchmarks/results/ucr-anomaly/cloud-2026-12-17/reruns-merlin-cloud.jsonl

@@ -478,15 +478,15 @@ PUBLISHED_DIR = "benchmarks/results/ucr-anomaly"
 CLOUD_DIR = f"{PUBLISHED_DIR}/cloud-2026-12-17"
 PUBLISHED = {
     "files": [
-        f"{PUBLISHED_DIR}/results-rzking.jsonl",
-        f"{PUBLISHED_DIR}/results_rivals-rzking.jsonl",
+        f"{PUBLISHED_DIR}/results-linux.jsonl",
+        f"{PUBLISHED_DIR}/results_rivals-linux.jsonl",
         f"{PUBLISHED_DIR}/reruns-rra.jsonl",
         f"{PUBLISHED_DIR}/reruns-merlin-sample.jsonl",
         f"{CLOUD_DIR}/reruns-merlin-cloud.jsonl",
     ],
     "check": [f"{CLOUD_DIR}/calib.jsonl"],
     "env": [
-        f"{PUBLISHED_DIR}/env-rzking.json",
+        f"{PUBLISHED_DIR}/env-linux.json",
         f"reruns-merlin-cloud.jsonl={CLOUD_DIR}/env.jsonl",
         f"calib.jsonl={CLOUD_DIR}/env.jsonl",
     ],
