@@ -50,7 +50,7 @@ python3 -m venv ~/venvs/saxpy
 source ~/venvs/saxpy/bin/activate    # Windows: ~/venvs/saxpy\Scripts\activate
 python -m pip install -U pip
 pip install saxpy
-python -c "import saxpy; print(saxpy.__version__)"    # 2.5.0
+python -c "import saxpy; print(saxpy.__version__)"    # 2.6.0
 ```
 
 With [uv](https://docs.astral.sh/uv/): `uv venv`, activate it, then `uv pip install saxpy`.
@@ -1067,20 +1067,28 @@ bug report and a pull request need.
 
 ### Latest release
 
-**2.5.0** (2026-12-23)
+**2.6.0** (2027-01-02)
 
-- RRA results change under `"exact"` and `"mindist"`: a rule occurrence ends where the last window
-  of its last word's run ends, as in jmotif-gi 2.2.0. It ended where the first window of that run
-  ends: the known issue of 2.3.0 and 2.4.0.
-- RRA results can change under every strategy: a stretch that no rule covers and that touches the
-  first or the last point is a candidate only if it is at least the window long, and on an exact
-  nearest-neighbour tie a stretch that no rule covers ranks before a rule interval.
-- With the first two rules RRA can return fewer discords than 2.4.0 did, or none. All three are
-  the rules of GrammarViz's master after 3.1.0 (2d00ae8).
-- `str_to_repair_grammar`: a rule's `rule_string` is now its right-hand side (`'R3 bac'`); it was
-  the rule's name (`'R4'`).
-- New: Sequitur grammars. `str_to_sequitur_grammar` infers the grammar that jmotif-gi 2.2.0
-  infers, and `find_discords_rra(..., grammar="sequitur")` takes its candidates from it.
+- Results change: SAX-VSM computes the cosine and picks the class as sax-vsm_classic and jmotif-R
+  do, so a label can change where classes tie or nearly tie. SAX-REPEAT gives `a` to the
+  lexicographically smallest k-means centroid, so a word can change by a permutation of its letters.
+  `load_ucr_data` reads an empty field between commas as NaN. `read_ucr_data`, now deprecated, calls
+  it, so its classes can merge or split. Under NumPy 2.x a `np.float32` or `np.float16`
+  `znorm_threshold` acts as `float(znorm_threshold)`, as under NumPy 1.x.
+- Now an error: a boolean `win_size`, one below 1 in `"energy"` mode, or one longer than a series,
+  in `sax_via_window` and SAX-VSM (2.5.0 skipped a shorter series in training and counted it a miss
+  in accuracy); a one-element-array `znorm_threshold` under NumPy 2.4–2.6 (pass a number); a
+  reserved rule-name token in `str_to_repair_grammar`; a leading, trailing or repeated space in the
+  string given to either grammar function; an empty label in `load_ucr_data`, a missing or nonfinite
+  one in `read_ucr_data`; `span_cache_mb=nan` in `find_discords_rra`; inputs of different lengths,
+  or a negative or NaN `upper_limit`, in `early_abandoned_euclidean`.
+- Fixes: a NumPy integer `win_size` gives the results of the Python `int`; `cv_error` and
+  `optimize_parameters` accept series of different lengths, and `cv_error` scores an over-length
+  window 1.0; SAX-VSM accepts one-point series; R0 of `""` has the interval `(0, 0)`.
+- New: `series_to_grammar` (RePair or Sequitur, with time-series `spans`), `classify_manyseries`,
+  `prepare_tfidf`, `check_bag` and `check_tfidf`; `saxpy` exports `class_for_bag`.
+- Faster: `classify_series` with a `prepare_tfidf` model, about 8× on CBF; `str_to_repair_grammar`,
+  12× on a 536,577-token string; `sax_via_window` with a `np.float32` threshold, 16×.
 
 Details and earlier releases:
 [CHANGELOG.md](https://github.com/seninp/saxpy/blob/master/CHANGELOG.md).
