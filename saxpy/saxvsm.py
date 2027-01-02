@@ -231,7 +231,7 @@ def cosine_measure(weight_vec, test_bag):
     # vector (e.g. every word dismissed by idf) makes a norm zero. Treat that as
     # zero cosine -> distance 1.0 under the 1 - cosine convention, rather than
     # crashing the whole classification with ZeroDivisionError.
-    denom = math.sqrt(sumxx * sumyy)
+    denom = math.sqrt(sumxx) * math.sqrt(sumyy)
     if denom == 0:
         return 0.0
     return sumxy / denom
@@ -242,13 +242,18 @@ def cosine_distance(tfidf, test_bag):
     class vector.
 
     A smaller value means a closer match, so :func:`class_for_bag` picks the
-    class with the minimum value. The class sums of ``tfidf`` are computed on every call;
-    for repeated calls pass a model from :func:`prepare_tfidf`. The model and the bag are not
-    checked; see :func:`check_tfidf` and :func:`check_bag`.
+    class with the minimum value. Rounding in ``1 - cosine`` can give unequal cosines
+    the same distance, so :func:`class_for_bag` can disagree with :func:`classify_series`.
+
+    The class sums of ``tfidf`` are computed on every call. For repeated calls pass a model
+    from :func:`prepare_tfidf`. The model and the bag are not checked. See :func:`check_tfidf`
+    and :func:`check_bag`.
     """
     if isinstance(tfidf, _PreparedTfidf):
-        return _cosine_distances(tfidf._tfidf, tfidf._sums, test_bag)
-    return _cosine_distances(tfidf, _class_sums(tfidf), test_bag)
+        cosines = _cosines(tfidf._tfidf, tfidf._sums, test_bag)
+    else:
+        cosines = _cosines(tfidf, _class_sums(tfidf), test_bag)
+    return {cls: 1.0 - cosine for cls, cosine in cosines}
 
 
 class _PreparedTfidf:
@@ -392,8 +397,8 @@ def _plain_bag(test_bag):
     )
 
 
-def _cosine_distances(tfidf, sums, test_bag):
-    """:func:`cosine_distance`, given ``sums = _class_sums(tfidf)``.
+def _cosines(tfidf, sums, test_bag):
+    """Yield (class, cosine) pairs, given ``sums = _class_sums(tfidf)``.
 
     A class word outside ``test_bag`` adds an exact zero to ``sum(x * y)``, and a bag word
     outside the vocabulary adds the int 0 to the class sums, so only the bag's words, in sorted
@@ -402,10 +407,9 @@ def _cosine_distances(tfidf, sums, test_bag):
     """
     classes = tfidf["classes"]
     if sums is None or not _plain_bag(test_bag):
-        res = {}
         for cls in classes:
-            res[cls] = 1.0 - cosine_measure(tfidf_to_vector(tfidf, cls), test_bag)
-        return res
+            yield cls, cosine_measure(tfidf_to_vector(tfidf, cls), test_bag)
+        return
     sq_sums, zero_sums = sums
     vectors = tfidf["vectors"]
     sumyy = 0
@@ -417,11 +421,10 @@ def _cosine_distances(tfidf, sums, test_bag):
         if weights is not None:
             for i, x in enumerate(weights):
                 cross[i] += x * y
-    res = {}
+    norm = math.sqrt(sumyy)
     for cls, sq, xy in zip(classes, sq_sums, cross, strict=True):
-        denom = math.sqrt(sq * sumyy)
-        res[cls] = 1.0 - (0.0 if denom == 0 else xy / denom)
-    return res
+        denom = math.sqrt(sq) * norm
+        yield cls, 0.0 if denom == 0 else xy / denom
 
 
 def cosine_similarity(tfidf, test_bag):
@@ -451,7 +454,7 @@ def class_for_bag(distance_dict):
 # These compose the building blocks above into a runnable SAX-VSM classifier,
 # matching the Java sax-vsm_classic (SAXVSMClassifier) and jmotif-R README
 # walkthroughs. The pipeline is: per-class word bags -> TF*IDF class vectors;
-# classify a new series by the largest cosine similarity (smallest 1 - cosine).
+# classify a new series by the largest cosine similarity.
 # ---------------------------------------------------------------------------
 
 
@@ -587,14 +590,15 @@ def _classify_series(
         series, win_size, paa_size, alphabet_size, nr_strategy, znorm_threshold
     )
     if isinstance(tfidf, _PreparedTfidf):
-        distances = _cosine_distances(tfidf._tfidf, tfidf._sums, test_bag)
+        cosines = _cosines(tfidf._tfidf, tfidf._sums, test_bag)
     else:
         if "sums" not in cache:
             cache["sums"] = _class_sums(tfidf)
-        distances = _cosine_distances(tfidf, cache["sums"], test_bag)
-    if len(set(distances.values())) <= 1:
+        cosines = _cosines(tfidf, cache["sums"], test_bag)
+    scores = dict(cosines)
+    if len(set(scores.values())) <= 1:
         return None
-    return class_for_bag(distances)
+    return max(scores, key=scores.__getitem__)
 
 
 def _classify_manyseries(

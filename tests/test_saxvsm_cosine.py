@@ -1,10 +1,10 @@
-"""SAX-VSM classification with class norms computed once, against the code of saxpy 2.3.0.
+"""SAX-VSM classification with class norms computed once, against the per-class code.
 
 ``cosine_distance``, ``classify_series``, ``classification_accuracy`` and ``cv_error`` compute
 each class's norm once per test set (``_class_sums``) instead of once per test bag, and
 ``cv_error`` converts each training series to its word bag once per call instead of once per
 fold. The per-class code, ``cosine_measure(tfidf_to_vector(tfidf, cls), test_bag)``, is still
-public and unchanged; it is the reference. Every result must have the reference's bits and
+the public reference. Every result must have the reference's bits and
 Python type, and every error its type and message. ``test_pins_cv.py`` pins ``cv_error``.
 """
 
@@ -163,7 +163,7 @@ def test_edge_inputs_equal_the_per_class_code(tfidf, test_bag):
                 "classes": ["x", "y"],
             },
             {"aaa": 1, "bbb": 1},
-            id="norm product overflows before a square underflows",
+            id="large first norm and a square that underflows",
         ),
         pytest.param(
             {
@@ -177,8 +177,7 @@ def test_edge_inputs_equal_the_per_class_code(tfidf, test_bag):
 )
 @pytest.mark.parametrize("mode", ["raise"])
 def test_the_first_floating_point_error_raised_is_the_same(tfidf, test_bag, mode):
-    """Weights near the edge of the double range go through the per-class code, so the first
-    operation to overflow or underflow is the one 2.3.0 reached first."""
+    """The first floating-point error must match the per-class code even for extreme weights."""
     with np.errstate(all=mode):
         assert_same(tfidf, test_bag)
 

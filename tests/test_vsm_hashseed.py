@@ -63,11 +63,11 @@ COSINES = [
     "0x1.6ca795c4165a0p-1",
     "0x1.8f4f54abd64d3p-1",
     "0x1.7f17fc07056f8p-1",
-    "0x1.77c2969a15ef4p-1",
-    "0x1.79545a300cb5cp-1",
+    "0x1.77c2969a15ef3p-1",
+    "0x1.79545a300cb5dp-1",
     "0x1.9727d3291da28p-1",
-    "0x1.848d0eeefd5f6p-1",
-    "0x1.9a30d175b74b4p-1",
+    "0x1.848d0eeefd5f7p-1",
+    "0x1.9a30d175b74b5p-1",
 ]
 
 
@@ -97,10 +97,10 @@ def test_cosine_measure_does_not_depend_on_the_hash_seed():
 
 
 COSINE_DISTANCES = [
-    ["0x1.2b13e656d7ad0p-2", "0x1.b56d57993d594p-3", "0x1.862cf9c1992c8p-3"],
-    ["0x1.7f3745cb96258p-3", "0x1.79a82a5295e70p-3", "0x1.eb92df3b147c0p-3"],
-    ["0x1.9648ce5e2d1e4p-3", "0x1.2846a0f7d27f6p-2", "0x1.1b4d166ac0510p-2"],
-    ["0x1.090f8b5dc9240p-2", "0x1.125a9823aa2e8p-2", "0x1.1b0a2089c7eecp-2"],
+    ["0x1.2b13e656d7acep-2", "0x1.b56d57993d590p-3", "0x1.862cf9c1992c8p-3"],
+    ["0x1.7f3745cb96258p-3", "0x1.79a82a5295e74p-3", "0x1.eb92df3b147bcp-3"],
+    ["0x1.9648ce5e2d1e0p-3", "0x1.2846a0f7d27f6p-2", "0x1.1b4d166ac050cp-2"],
+    ["0x1.090f8b5dc9242p-2", "0x1.125a9823aa2e8p-2", "0x1.1b0a2089c7eeep-2"],
 ]
 
 
