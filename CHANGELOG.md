@@ -5,6 +5,8 @@ All notable changes to saxpy are documented here. This project adheres to
 
 ## [Unreleased]
 
+## [2.6.0] — 2027-01-02
+
 ### Results change
 - **SAX-VSM computes the cosine and picks the class as sax-vsm_classic (the Java reference)
   and jmotif-R do.** The cosine is the dot product divided by the product of the two vector
@@ -64,6 +66,8 @@ All notable changes to saxpy are documented here. This project adheres to
   `znorm_threshold` is checked before the first series. On the CBF test set with a plain
   model it takes 160 ms, against 1,310 ms for a loop over `classify_series` (-87.8%); with a
   prepared model the two take the same time (158 ms).
+- **`prepare_tfidf(tfidf)` returns a prepared model** that the SAX-VSM functions reading a model
+  take in place of the `dict` (see Performance).
 - **`check_bag(bag)` and `check_tfidf(tfidf)` check words and counts on request and return their
   argument.** In a bag or a TF\*IDF model (`{"classes": [...], "vectors": {word: [one weight per
   class]}}`) a word is a non-empty ASCII `str`, and a count in a bag is a non-negative `int`;
@@ -148,16 +152,15 @@ All notable changes to saxpy are documented here. This project adheres to
   `classify_manyseries`, `classification_accuracy`, `cv_error`, `optimize_parameters`,
   `find_discords_hotsax`, `find_discords_rra` and `series_to_grammar`. `find_discords_brute_force`
   and `sax_by_chunking` raise it too. 2.5.0 accepted such an array; `classify_manyseries` and
-  `series_to_grammar` are new in this release.
-  Pass a number, for example `float(np.percentile(np.abs(v), 5))`. Under NumPy 1.22, 1.26 and 2.1 to
-  2.3 these functions accept the array (NumPy warns with a `DeprecationWarning` at all of these but
-  1.22); with a `float32` array, a window within float32 rounding below it is now flat where 2.5.0
-  normalized it, at each of these versions. `znorm` still accepts the array, under NumPy 2.4 to
-  2.6 as well.
+  `series_to_grammar` are new in this release. Pass a number, for example
+  `float(np.percentile(np.abs(v), 5))`. Under NumPy 1.22, 1.26 and 2.1 to 2.3 these functions accept
+  the array (NumPy warns with a `DeprecationWarning` at all of these but 1.22); with a `float32`
+  array, a window within float32 rounding below it is now flat where 2.5.0 normalized it, at each of
+  these versions. `znorm` still accepts the array, under NumPy 2.4 to 2.6 as well.
 
 ### Deprecated
-- **`saxpy.util.read_ucr_data` emits a `DeprecationWarning` in 2.6.0** and will be removed in a
-  later release. Use `saxpy.saxvsm.load_ucr_data`.
+- **`saxpy.util.read_ucr_data` emits a `DeprecationWarning`** and will be removed in a later
+  release. Use `saxpy.saxvsm.load_ucr_data`.
 
 ### Fixes
 - **A `win_size` of a NumPy integer type, or a 0-d integer array, gives the results of the
