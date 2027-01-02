@@ -5,6 +5,8 @@ by zero; the NaN result mapped to the top letter (a flat window, w 20, PAA 4, al
 gave ``dddd`` at threshold 0 and ``cccc`` at 0.01). A NaN threshold failed every test and
 turned every window into zeros. All three now raise ValueError. +Inf, reached by no window,
 also turned every window into zeros; it now raises with the same message.
+
+A NumPy float32 threshold gives the result of its ``float()`` value.
 """
 
 import math
@@ -13,7 +15,8 @@ import numpy as np
 import pytest
 
 from saxpy.discord import find_discords_brute_force
-from saxpy.rra import find_discords_rra
+from saxpy.hotsax import find_discords_hotsax
+from saxpy.rra import RRADiscord, find_discords_rra
 from saxpy.sax import sax_by_chunking, sax_via_window
 from saxpy.saxvsm import classify_manyseries, manyseries_to_wordbag, train_tfidf
 from saxpy.saxvsm_optimize import cv_error, optimize_parameters
@@ -68,3 +71,55 @@ BEFORE_ANY_WORK = {
 def test_rejected_before_any_work(name, bad):
     with pytest.raises(ValueError, match=rf"^znorm_threshold must be finite and > 0, got {bad}$"):
         BEFORE_ANY_WORK[name](bad)
+
+
+# Walks scaled so the target window, RRA span or whole series has SD 0.0099999995: it rounds
+# to np.float32(0.01), so NumPy 2.x normalizes it against the raw float32, but lies below
+# float(np.float32(0.01)), which leaves it flat.
+_FLOAT32_WALK = np.random.default_rng(1).standard_normal(100).cumsum()
+_FLOAT32_WINDOW_SERIES = _FLOAT32_WALK * (0.0099999995 / np.std(_FLOAT32_WALK[60:80]))
+_FLOAT32_RRA_SERIES = _FLOAT32_WALK * (0.0099999995 / np.std(_FLOAT32_WALK[0:21]))
+_FLOAT32_CHUNK_SERIES = _FLOAT32_WALK * (0.0099999995 / np.std(_FLOAT32_WALK))
+
+FLOAT32_THRESHOLD_CASES = [
+    pytest.param(
+        lambda t: find_discords_hotsax(
+            _FLOAT32_WINDOW_SERIES, 20, 5, 4, 4, znorm_threshold=t, random_state=42
+        ),
+        lambda res: res[0],
+        (38, 3.7081951346978435),
+        id="find_discords_hotsax",
+    ),
+    pytest.param(
+        lambda t: find_discords_brute_force(
+            _FLOAT32_WINDOW_SERIES, 20, 5, znorm_threshold=t, random_state=42
+        ),
+        lambda res: res[0],
+        (38, 3.7081951346978435),
+        id="find_discords_brute_force",
+    ),
+    pytest.param(
+        lambda t: find_discords_rra(
+            _FLOAT32_RRA_SERIES, 20, 4, 4, znorm_threshold=t, num_discords=5, random_state=42
+        ),
+        lambda res: res[0],
+        RRADiscord(rule_id=5, start=26, end=47, length=21, nn_distance=0.1669580240211608),
+        id="find_discords_rra",
+    ),
+    pytest.param(
+        lambda t: sax_by_chunking(_FLOAT32_CHUNK_SERIES, 4, 4, znorm_threshold=t),
+        lambda res: res,
+        "cccc",
+        id="sax_by_chunking",
+    ),
+]
+
+
+@pytest.mark.parametrize(("call", "pinned", "expected"), FLOAT32_THRESHOLD_CASES)
+def test_float32_threshold_matches_double(call, pinned, expected):
+    """A boundary window, span or series stays flat under ``np.float32(0.01)``, as under
+    ``0.01``."""
+    got = call(np.float32(0.01))
+    ref = call(0.01)
+    assert got == ref
+    assert pinned(got) == expected

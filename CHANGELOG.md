@@ -6,11 +6,13 @@ All notable changes to saxpy are documented here. This project adheres to
 ## [Unreleased]
 
 ### Results change
-- **`sax_via_window` and the functions built on it, with a NumPy threshold narrower than
-  `float64` (`np.float32`, `np.float16`, or a 0-d array of one) under NumPy 2.x:** a window whose
-  standard deviation lies within that type's rounding below the threshold (0.0099999995 against
-  `np.float32(0.01)`) was normalized in 2.5.0 and is now flat, as it is under NumPy 1.x (see
-  Performance).
+- **A NumPy threshold narrower than `float64` (`np.float32`, `np.float16`, or a 0-d array of
+  one) under NumPy 2.x:** `sax_via_window`, the functions built on it, `sax_by_chunking` and the
+  three discord searches (`find_discords_hotsax`, `find_discords_brute_force`,
+  `find_discords_rra`) convert the threshold with `float()` after checking it. A window, span
+  or series whose standard deviation lies within that type's rounding below the threshold
+  (0.0099999995 against `np.float32(0.01)`) was normalized in 2.5.0 and is now flat, as it is
+  under NumPy 1.x (see Performance).
 - **SAX-REPEAT (`sax_via_window(..., sax_type="repeat")`): the k-means cluster with the
   lexicographically smallest centroid, first coordinate first, gets the letter `a`, the next
   `b`, and so on.** Earlier releases used the inverse of that ranking. A word can therefore
@@ -134,12 +136,14 @@ All notable changes to saxpy are documented here. This project adheres to
   (`np.array([0.01])`, as `np.percentile(v, [5])` returns), and so do the functions built on it:
   `series_to_wordbag`, `manyseries_to_wordbag`, `train_tfidf`, `classify_series`,
   `classify_manyseries`, `classification_accuracy`, `cv_error`, `optimize_parameters`,
-  `find_discords_hotsax`, `find_discords_rra` and `series_to_grammar`. 2.5.0 accepted such an array.
+  `find_discords_hotsax`, `find_discords_rra` and `series_to_grammar`. `find_discords_brute_force`
+  and `sax_by_chunking` raise it too. 2.5.0 accepted such an array; `classify_manyseries` and
+  `series_to_grammar` are new in this release.
   Pass a number, for example `float(np.percentile(np.abs(v), 5))`. Under NumPy 1.22, 1.26 and 2.1 to
   2.3 these functions accept the array (NumPy warns with a `DeprecationWarning` at all of these but
   1.22); with a `float32` array, a window within float32 rounding below it is now flat where 2.5.0
-  normalized it, at each of these versions. `sax_by_chunking`, `znorm` and
-  `find_discords_brute_force` still accept the array at all of these versions.
+  normalized it, at each of these versions. `znorm` still accepts the array, under NumPy 2.4 to
+  2.6 as well.
 
 ### Deprecated
 - **`saxpy.util.read_ucr_data` emits a `DeprecationWarning` in 2.6.0** and will be removed in a
