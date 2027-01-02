@@ -181,6 +181,7 @@ def sax_by_chunking(series, paa_size, alphabet_size=3, znorm_threshold=0.01):
     raises ``ValueError``.
     """
     _check_znorm_threshold(znorm_threshold)
+    znorm_threshold = float(znorm_threshold)
     series = _impute(series)
     paa_rep = paa(znorm(series, znorm_threshold), paa_size)
     cuts = cuts_for_asize(alphabet_size)

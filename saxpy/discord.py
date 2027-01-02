@@ -149,6 +149,7 @@ def find_discords_brute_force(
     ``random_state``, ``num_discords``, then, after imputing the series, ``win_size``.
     """
     _check_znorm_threshold(znorm_threshold)
+    znorm_threshold = float(znorm_threshold)
     _check_seed(random_state, python_rng=True)
     _check_num_discords(num_discords)
     series = _impute(series)
