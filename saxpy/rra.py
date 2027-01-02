@@ -645,6 +645,7 @@ def find_discords_rra(
     ``grammar`` after them.
     """
     _check_znorm_threshold(znorm_threshold)
+    znorm_threshold = float(znorm_threshold)
     _check_seed(random_state, python_rng=True)
     _check_num_discords(num_discords)
     series = np.asarray(_impute(series), dtype=float)

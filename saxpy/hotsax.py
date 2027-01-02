@@ -62,6 +62,7 @@ def find_discords_hotsax(
     ``win_size``; ``paa_size`` and ``alphabet_size`` are checked when the words are built.
     """
     _check_znorm_threshold(znorm_threshold)
+    znorm_threshold = float(znorm_threshold)
     _check_strategy(None, sax_type)
     _check_seed(random_state)
     _check_num_discords(num_discords)
