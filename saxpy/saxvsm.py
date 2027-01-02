@@ -628,7 +628,7 @@ def classify_manyseries(
     not checked; see :func:`check_tfidf`.
 
     ``znorm_threshold`` must be finite and > 0; 0, a negative value, NaN or ``inf`` raises
-    ``ValueError``. It is checked once, before the first series.
+    ``ValueError``. It is checked before the first series.
     """
     _check_znorm_threshold(znorm_threshold)
     return _classify_manyseries(
