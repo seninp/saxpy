@@ -473,7 +473,8 @@ of SAX words, weights the words with TF\*IDF, and assigns a new series to the cl
 vector is closest in cosine angle [5]. saxpy provides the building blocks (`series_to_wordbag`,
 `manyseries_to_wordbag`, `bags_to_tfidf`, `cosine_distance`, `class_for_bag`) and a convenience
 layer on top of them (`load_ucr_data`, `train_tfidf`, `classify_series`, `classify_manyseries`,
-`classification_accuracy`).
+`classification_accuracy`). `classify_series` compares the cosines, so where two round to one
+distance it can differ from `class_for_bag(cosine_distance(tfidf, bag))`.
 
 On the CBF dataset in the repository (run from the clone's root directory):
 

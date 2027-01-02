@@ -32,11 +32,10 @@ from scipy.optimize import direct
 from saxpy.impute import _impute_each
 from saxpy.sax import _check_strategy
 from saxpy.saxvsm import (
-    _cosine_distances,
+    _cosines,
     _merge_bags,
     _trusted_class_sums,
     bags_to_tfidf,
-    class_for_bag,
     series_to_wordbag,
 )
 from saxpy.znorm import _check_znorm_threshold
@@ -140,10 +139,9 @@ def cv_error(
         For LOOCV the error is the global misclassified/n ratio (Java's
         ``missclassified / totalSamples``); for k-fold it is the mean per-fold
         error (R's ``mean(errors)``) -- these coincide only for equal-sized
-        folds. The fold ratio formulas match their references, but the
-        all-equal-cosine rule below follows Java (force a miss), not R
-        (first-tie-wins), so the error VALUE can diverge from R on folds where
-        every class ties; the chosen *parameters* are unaffected in practice.
+        folds. As in sax-vsm_classic and jmotif-R's ``classify_manyseries``, a series
+        for which every class has the same cosine counts as a miss; the R README's
+        ``cverror`` picks the first class then.
 
     The ``tf_scheme`` keyword (``"log1p"`` default, or ``"smart"``) selects the
     term-frequency transform used when building the per-fold TF*IDF vectors; see
@@ -196,15 +194,11 @@ def cv_error(
 
         fold_misclassified = 0
         for i in test_idx:
-            distances = _cosine_distances(tfidf, sums, series_bag(i))
-            # Java treats an all-equal-distance result (e.g. every class 1.0 from
-            # empty / non-overlapping bags) as a forced misclassification rather
-            # than letting the first class win by dict order. Mirror that here for
-            # cross-impl alignment, without touching the public ``class_for_bag``.
-            if len(set(distances.values())) <= 1:
+            scores = dict(_cosines(tfidf, sums, series_bag(i)))
+            if len(set(scores.values())) <= 1:
                 predicted = None
             else:
-                predicted = class_for_bag(distances)
+                predicted = max(scores, key=scores.__getitem__)
             if predicted != labels[i]:
                 fold_misclassified += 1
 

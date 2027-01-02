@@ -6,6 +6,16 @@ All notable changes to saxpy are documented here. This project adheres to
 ## [Unreleased]
 
 ### Results change
+- **SAX-VSM computes the cosine and picks the class as sax-vsm_classic (the Java reference)
+  and jmotif-R do.** The cosine is the dot product divided by the product of the two vector
+  lengths; 2.5.0 divided by the square root of the product of their squares. `classify_series`,
+  `classify_manyseries`, `classification_accuracy` and `cv_error` compare the cosines; 2.5.0
+  compared the distances `1 - cosine`, which can round two unequal cosines to one value. Values
+  of `cosine_measure` and `cosine_distance` can differ from 2.5.0 by a few units in the last
+  place of the cosine (up to 3.3e-16 on CBF and seeded random walks). A label can change only
+  where classes tie or nearly tie: the first of the largest cosines wins, and a series is
+  `None`, a miss, only when every class has the same cosine (2.5.0 also gave `None` when every
+  class had the same distance).
 - **A NumPy threshold narrower than `float64` (`np.float32`, `np.float16`, or a 0-d array of
   one) under NumPy 2.x:** `sax_via_window`, the functions built on it, `sax_by_chunking` and the
   three discord searches (`find_discords_hotsax`, `find_discords_brute_force`,
