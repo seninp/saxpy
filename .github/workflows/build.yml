@@ -78,12 +78,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Actions pinned by commit SHA
-        # Prints and fails on any `uses:` whose ref is not a full 40-hex commit SHA; fails too if
-        # it finds no `uses:` at all. Keep the `!` line last: `bash -e` does not stop on a
-        # failing `! ...`, so it fails the step only as the last line.
+        # Prints and fails on any `uses:` outside a comment whose ref is not a full 40-hex commit
+        # SHA; fails too if it finds none. It reads one `uses:` per line, as the workflows write
+        # them. Keep the `!` line last: `bash -e` does not stop on a failing `! ...`, so it fails
+        # the step only as the last line.
         run: |
-          grep -rnE 'uses: *[^ ]+@' .github/workflows > "$RUNNER_TEMP/uses.txt"
-          ! grep -vE '@[0-9a-f]{40}([^0-9a-zA-Z]|$)' "$RUNNER_TEMP/uses.txt"
+          grep -rnE '^[^#]*uses: *[^ ]+@' .github/workflows > "$RUNNER_TEMP/uses.txt"
+          ! grep -vE '^[^#]*uses: *[^ @]+@[0-9a-f]{40}( |$)' "$RUNNER_TEMP/uses.txt"
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
