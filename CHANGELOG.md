@@ -51,7 +51,7 @@ All notable changes to saxpy are documented here. This project adheres to
   labels of many series in order.** It computes the model's class sums once per call (and also
   accepts a prepared model from `prepare_tfidf`) and returns a `list` with `None` where every
   class ties. The result equals `[classify_series(s, tfidf, ...) for s in series_list]`;
-  `znorm_threshold` is checked once, before the first series. On the CBF test set with a plain
+  `znorm_threshold` is checked before the first series. On the CBF test set with a plain
   model it takes 160 ms, against 1,310 ms for a loop over `classify_series` (-87.8%); with a
   prepared model the two take the same time (158 ms).
 - **`check_bag(bag)` and `check_tfidf(tfidf)` check words and counts on request and return their
